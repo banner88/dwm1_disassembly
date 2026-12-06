@@ -266,6 +266,7 @@ class Stage(QWidget):
         self.setFixedSize(160 * S + 2 * self.M, 128 * S + 2 * self.M)
         self.setMouseTracking(True)
         self.player_sprite = 'player'         # Milly ($14) with the Milly hook on
+        self.caption = None                   # a banner over the screen (the warp's landing)
         self.bg = None
         self.screen = 0
         self.actors = {}          # name -> dict(x, y, face, shown, known, sprite, monster, step)
@@ -374,6 +375,14 @@ class Stage(QWidget):
             p.fillRect(QRectF(0, 0, 160 * S, 128 * S), QColor(255, 255, 240, 200))
         if self.text:
             self._draw_text(p, self.text)
+        if self.caption:
+            r = QRectF(0, 0, 160 * S, 22)
+            p.fillRect(r, QColor(0, 0, 0, 170))
+            p.setPen(QColor(255, 220, 140))
+            f = QFont('Helvetica', 10)
+            f.setBold(True)
+            p.setFont(f)
+            p.drawText(r.adjusted(6, 0, -6, 0), Qt.AlignVCenter | Qt.AlignLeft, self.caption)
         if self.hover is not None:
             p.resetTransform()
             p.setPen(QColor(255, 255, 255))
@@ -583,6 +592,8 @@ class StepForm(QWidget):
         self.clear()
         self.path = path
         self.step = copy.deepcopy(step) if step is not None else None
+        self.built_dest = ((step.get('move') or {}).get('dest')
+                           if step is not None and CB.step_kind(step) == 'move' else None)
         self.note.setText(note)
         if step is None:
             self.title.setText('Select a step — or add one (＋ Add step), or drag an actor '
@@ -1050,6 +1061,11 @@ class StepForm(QWidget):
             self._spin('Screen', 0, 15, cur, lambda n: self._upd('move', 'screen', n))
         self._spin('x', 0, 9, v.get('x', 4), lambda n: self._upd('move', 'x', n))
         self._spin('y', 0, 7, v.get('y', 4), lambda n: self._upd('move', 'y', n))
+        hint = QLabel('The picture shows the screen she lands on: click a tile there (or drag '
+                      'her) to set x / y.')
+        hint.setWordWrap(True)
+        hint.setStyleSheet('color:#9ab;')
+        self.form.addRow(hint)
 
     def f_take_item(self, v):
         self._combo('Item', self.ed.item_items(), v.get('item'),
@@ -1221,6 +1237,18 @@ def screen_label(k):
     return f'screen {k}  (col {k % 4}, row {k // 4})'
 
 
+def _default_warp(ed):
+    """A new warp: the scene's own room and screen, the player's start tile."""
+    try:
+        from editor2.core import formats as F
+        mid = F.val(ed.room()['mapID'])
+        ps = (ed.scene or {}).get('player_start') or {}
+        return {'dest': f'room:${mid:02X}', 'screen': ed.screen,
+                'x': int(ps.get('x', 4)), 'y': int(ps.get('y', 4))}
+    except Exception:                                    # noqa: BLE001
+        return {'dest': 'vanilla:$00', 'screen': 1, 'x': 4, 'y': 5}
+
+
 def default_step(kind, ed):
     first_npc = next((n for n, k, _e in ed.actor_list() if k), CB.PLAYER)
     return {
@@ -1245,7 +1273,7 @@ def default_step(kind, ed):
         'tiles': {'tiles': {'x': 4, 'y': 3, 'w': 1, 'h': 1,
                             'copy': {'screen': ed.screen, 'state': 0}}},
         'battle': {'battle': {'enemies': [1]}},
-        'move': {'move': {'dest': 'vanilla:$00', 'screen': 1, 'x': 4, 'y': 5}},
+        'move': {'move': _default_warp(ed)},
         'end': {'end': True},
         'name_hero': {'name_hero': True},
         'heal': {'heal': {}},
@@ -1761,9 +1789,11 @@ class CutsceneEditor(QWidget):
         rec = self._rec(self.path)
         note = '; '.join(rec.get('note') or []) if rec else ''
         ctx = self._form_context()
+        moved = (st is not None and CB.step_kind(st) == 'move'
+                 and (st['move'] or {}).get('dest') != getattr(self.form, 'built_dest', None))
         if st is not None and getattr(self.form, 'path', None) == self.path \
                 and self.form.step == st and self.form.form.rowCount() \
-                and getattr(self.form, 'ctx', None) == ctx:
+                and getattr(self.form, 'ctx', None) == ctx and not moved:
             # S119b: the form already shows exactly this step (the commit of its own
             # edit) — keep its widgets, so the cursor / focus stay where they are
             self.form.note.setText(note)
@@ -1824,8 +1854,89 @@ class CutsceneEditor(QWidget):
         if k in ('walk', 'face', 'show', 'hide', 'anim', 'fly'):
             self.stage.selected = (st[k] or {}).get('actor')
         self.stage.effects = {}
+        self.stage.caption = None
+        if k == 'move' and self._show_landing(st['move'] or {}):
+            return
+        if getattr(self, '_landing_shown', False):
+            self._landing_shown = False
+            self._background()
         self._others()
         self.stage.update()
+
+    def _landing(self, mv):
+        """(picture, screen, room label, walkable(x, y) or None) of a warp's destination
+        screen, or None (the hub, an unknown room)."""
+        from editor2.core import formats as F
+        from editor2.app.cutscenes_tab import _pil_to_qimage
+        kind, _sep, num = str(mv.get('dest') or '').partition(':')
+        if kind not in ('room', 'vanilla'):
+            return None
+        try:
+            mid = F.val(num)
+            k = int(mv.get('screen', 0))
+        except (TypeError, ValueError):
+            return None
+        rd = self.s.renderer
+        walk = None
+        if kind == 'room':
+            room = next((r for r in self.s.doc.rooms if r.get('mapID') is not None
+                         and F.val(r['mapID']) == mid), None)
+            if room is None or str(k) not in (room.get('screens') or {}):
+                return None
+            im = rd.render_screen(room, str(k), 0)
+            label = room.get('name') or room.get('id')
+            try:
+                thr = rd.room_gfx(room).threshold
+                grid, _ = rd.layout_grid(rd.screen_state(room, str(k), 0)['layout'])
+                walk = lambda x, y: grid[2 * y + 1][2 * x + 1] >= thr
+            except Exception:                            # noqa: BLE001
+                walk = None
+        else:
+            im = rd.render_vanilla_screen(mid, k)
+            label = next((n for m, n, _s in rd.vanilla_rooms() if m == mid), f'game room ${mid:02X}')
+            try:
+                thr = F.val(rd.vanilla_record(mid)['collision_threshold'])
+                grid = rd.vanilla_screen_grid(mid, k)
+                walk = lambda x, y: grid[2 * y + 1][2 * x + 1] >= thr
+            except Exception:                            # noqa: BLE001
+                walk = None
+        pm = QPixmap.fromImage(_pil_to_qimage(im)).scaled(160 * S, 128 * S)
+        return pm, k, label, walk
+
+    def _show_landing(self, mv):
+        """The picture of a selected warp: the screen it goes to, the player on the tile
+        she lands on (click or drag to move it)."""
+        try:
+            got = self._landing(mv)
+        except Exception:                                # noqa: BLE001 (no ROM …)
+            got = None
+        if got is None:
+            return False
+        pm, k, label, walk = got
+        x, y = int(mv.get('x', 4)), int(mv.get('y', 4))
+        self.stage.set_background(pm, k)
+        px, py = CB.cell_px(k, x, y)
+        self.stage.actors = {CB.PLAYER: {'x': px, 'y': py, 'face': 0, 'shown': True,
+                                         'known': True, 'sprite': 'player', 'monster': None}}
+        self.stage.moves, self.stage.others, self.stage.text, self.stage.patch = [], [], None, None
+        self.stage.selected = CB.PLAYER
+        bad = walk is not None and not walk(x, y)
+        self.stage.caption = (f'Lands: {label}, screen {k} ({x}, {y})'
+                              + ('  — NOT WALKABLE' if bad else '') + '  · click a tile to move')
+        self._landing_shown = True
+        self.stage.update()
+        return True
+
+    def _set_landing(self, cx, cy):
+        """Click / drag on a warp's picture: she lands on that tile."""
+        st = self.selected_step()
+        if st is None or CB.step_kind(st) != 'move' or not Stage.on_screen((cx, cy)):
+            return False
+        st['move']['x'], st['move']['y'] = int(cx), int(cy)
+        lst, i = list_at(self.scene['steps'], self.path)
+        lst[i] = st
+        self.commit(f'Cutscene: the warp lands on ({cx}, {cy})')
+        return True
 
     def _others(self):
         """The NPCs nobody has named (right-click one to name it)."""
@@ -1894,6 +2005,10 @@ class CutsceneEditor(QWidget):
 
     def _draw_at(self, t):
         """Actors at frame t of the model (linear moves; hops / flights arc)."""
+        if getattr(self, '_landing_shown', False):     # the preview plays on the scene's screen
+            self._landing_shown = False
+            self.stage.caption = None
+            self._background()
         meta = self._actor_meta()
         names = self.lw.names
         pos = {names.get(n, ''): a.as_dict() for n, a in self._initial_acts().items()}
@@ -2048,6 +2163,9 @@ class CutsceneEditor(QWidget):
         """Drag an actor to a tile: the selected walk of that actor goes there,
         or a new walk is added after the selected step."""
         st = self.selected_step()
+        if st is not None and CB.step_kind(st) == 'move':
+            self._set_landing(cx, cy)
+            return
         if name == CB.PLAYER and not Stage.on_screen((cx, cy)):
             # the player off the screen = the game's way (a stand-in walks)
             if st is not None and CB.step_kind(st) == 'walk' and \
@@ -2132,6 +2250,9 @@ class CutsceneEditor(QWidget):
     def _cell_picked(self, cx, cy):
         self._last_cell = (cx, cy)
         if self._pick is None:
+            st = self.selected_step()
+            if st is not None and CB.step_kind(st) == 'move':
+                self._set_landing(cx, cy)
             return
         what, self._pick = self._pick, None
         self.stage.pick_mode = False
@@ -2163,6 +2284,9 @@ class CutsceneEditor(QWidget):
         self.stage.setCursor(Qt.CrossCursor)
 
     def _stage_menu(self, name, cx, cy, gpos):
+        st = self.selected_step()
+        if st is not None and CB.step_kind(st) == 'move':
+            return                           # the warp's picture: a click moves the landing
         m = QMenu(self)
         if name is not None:
             who = 'the player' if name == CB.PLAYER else name

@@ -264,7 +264,7 @@ YES / If NO / Then / Otherwise* row; ▲ ▼ ⧉ ✕ move, duplicate, remove):
 | Roll the credits (S153) | the credits (Title & ending… sets the pages), then the game goes on in the room and tile you pick — its entry scenes play. The scene ends here |
 | TO BE CONTINUED (S153) | the game's "…TO BE CONTINUED", "save?" → YES saves; then the player switches off. CONTINUE comes back to this room, **without** its entry scenes — start the post-game from a talk / step-on scene or a door. The scene ends here |
 | Walk the player off the screen | under **Leave the screen / warp**: the player disappears, a look-alike stand-in (a cast member made for you: *Milly (stand-in)*, or Terry's look-alike) appears on her tile and walks off that edge — vanilla's roots room does it with Terry. End the scene with *Warp the player* to one of your rooms (she is shown again there) |
-| Turn flags ON / OFF, Give an item / a monster, Battle, Warp the player, Stop here | *Warp the player*, *Refresh the room* and *Stop here* are under **Leave the screen / warp**; each ENDS the scene — steps after them never run (a flag step there is red, with **Fix it**). The rest as in conversations (S151 r2: a Give with no room ends the scene after its "full" words, unless *When there is no room* says carry on); *Warp the player* can go **home — the hub** (see *The hub*), to any of your rooms or any game room — only to a screen that room has (a missing screen would crash the game; the build stops) |
+| Turn flags ON / OFF, Give an item / a monster, Battle, Warp the player, Stop here | *Warp the player*, *Refresh the room* and *Stop here* are under **Leave the screen / warp**; with a warp selected the picture shows where it lands (click a tile to change it); each ENDS the scene — steps after them never run (a flag step there is red, with **Fix it**). The rest as in conversations (S151 r2: a Give with no room ends the scene after its "full" words, unless *When there is no room* says carry on); *Warp the player* can go **home — the hub** (see *The hub*), to any of your rooms or any game room — only to a screen that room has (a missing screen would crash the game; the build stops) |
 
 **Where the player stands.** In an entry scene the walks of the player are
 counted from *Player starts at*; on a step-on spot he stands on it. When the
@@ -335,7 +335,10 @@ Open the scene (Cutscenes → **Your cutscenes** → *Warubou meets Milly*, or M
    *firstentry_walk1*; **New flag…** makes one).
 4. **＋ Add step ▾ → Leave the screen / warp → Warp the player**: the room, the screen
    and the tile she arrives on (GreatLog, screen 10, (7, 7)). It must be the LAST step.
-   She is shown again when she arrives (the build adds that for you).
+   With the warp selected, the picture shows the screen she lands on, with her on the
+   landing tile: **click a tile there (or drag her)** to set x / y; the banner says
+   *NOT WALKABLE* when the tile is a wall. She is shown again when she arrives (the build
+   adds that for you).
 
    ![The warp, the last step](img/walk_warp.png)
 

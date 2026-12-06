@@ -146,12 +146,24 @@ def s119_cutscene_editor(app, w, ct):
     r, sc = CD.find(s.doc, sid)
     assert [CB.step_kind(x) for x in sc['steps']][-2:] == ['set', 'move'], sc['steps'][-3:]
     assert 'no problems' in ed.problems.text(), ed.problems.text()
+    # the warp selected: the picture is the screen it lands on; a click there sets x / y
+    ed.path = (len(sc['steps']) - 1,)
+    ed._show_selected()
+    assert (ed.stage.caption or '').startswith('Lands:') and CB.PLAYER in ed.stage.actors, \
+        ed.stage.caption
+    ed._cell_picked(2, 3)
+    app.processEvents()
+    mv = CD.find(s.doc, sid)[1]['steps'][-1]['move']
+    assert (mv['x'], mv['y']) == (2, 3) and '(2, 3)' in (ed.stage.caption or ''), (mv, ed.stage.caption)
+    ed.path = (0,)
+    ed._show_selected()
+    assert ed.stage.caption is None and ed.stage.screen == 0
     while s.undo.index() > i0:
         s.undo.undo()
     app.processEvents()
     assert [CB.step_kind(x) for x in CD.find(s.doc, sid)[1]['steps']] == k0
     print('OK: off-screen walk — the off-screen border, the player dragged off = a stand-in walk, '
-          '"Fix it" moves a flag above the warp, all undone')
+          '"Fix it" moves a flag above the warp, the warp shows where it lands, all undone')
     # S119 r2 (user: "Why cant I select npc in a custom room …"): the talk trigger
     # lists the NPCs without a scene name too; picking one names it
     ed.trig.setCurrentIndex(ed.trig.findData('talk'))

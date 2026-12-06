@@ -1109,7 +1109,7 @@ class CutscenesTab(QWidget):
                 continue
             by_room.setdefault(r['id'], (r, []))[1].append(sc)
         for rid, (r, lst) in by_room.items():
-            node = QTreeWidgetItem([f"{r.get('name') or rid}  ({len(lst)})"])
+            node = QTreeWidgetItem([f"{r.get('name') or rid}  ({len(lst)} scene{'' if len(lst) == 1 else 's'})"])
             for sc in lst:
                 tr = (sc.get('trigger') or {}).get('on', 'entry')
                 c = QTreeWidgetItem([f"{sc.get('name') or sc['id']}  · {tr}"])
@@ -1150,7 +1150,7 @@ class CutscenesTab(QWidget):
                         str(r.get('name', '')).lower()]
                 if not refs:
                     continue
-                node = QTreeWidgetItem([f"{PN.with_id(r.get('name') or r.get('id'), mid)}  ({len(refs)})"])
+                node = QTreeWidgetItem([f"{PN.with_id(r.get('name') or r.get('id'), mid)}  ({len(refs)} scene{'' if len(refs) == 1 else 's'})"])
                 for ref in refs:
                     c = QTreeWidgetItem([ref.title])
                     c.setData(0, ROLE, ref)
@@ -1168,7 +1168,7 @@ class CutscenesTab(QWidget):
             refs = [x for x in refs if self._match(x, q) or q.lower() in name.lower()]
             if not refs:
                 continue
-            node = QTreeWidgetItem([f'{PN.with_id(name, mid, True)}  ({len(refs)})'])
+            node = QTreeWidgetItem([f"{PN.with_id(name, mid, True)}  ({len(refs)} scene{'' if len(refs) == 1 else 's'})"])
             for ref in refs:
                 c = QTreeWidgetItem([ref.title])
                 c.setData(0, ROLE, ref)
