@@ -183,12 +183,16 @@ room's list, the editor does that for you.
   those OFF). **Plays once** — a flag of its own is turned on when it starts,
   so it never plays again (saved with the game).
 
-**A walk over several screens (S152 r2) — the game's way.** A scene plays on one
+**A walk over several screens (S152 r2) — the game's way.** Step by step with
+pictures: *A walk over several screens, step by step* (below). A scene plays on one
 screen, and the player cannot walk off it in a scene (the screen would scroll while
 the walk still runs and leave him out of sight — the build says so). Do what the game
-does when the old man walks Terry up GreatTree: walk everyone to the edge, then
-**Warp the player** to the next screen's edge tile; that screen's own entry scene
-(Plays once) goes on. The helper who walks along is an ordinary NPC of each screen,
+does: walk everyone to the edge — or, to leave the screen as the roots room does with
+Terry, let a **stand-in** walk off in his place (**＋ Add step ▾ → Leave the screen /
+warp → Walk the player off the screen**, drag the player into the off-screen border, or
+right-click him) — then **Warp the player** to the next screen's edge tile; that
+screen's own entry scene (Plays once) goes on. **The warp ends the scene**: a *Turn
+flags ON* for the next scene goes ABOVE it (below it is red, with **Fix it**). The helper who walks along is an ordinary NPC of each screen,
 shown only while the walk is on (NPC panel: **shown when → Flags…** — the first scene's flag ON, the next one's OFF), so he
 is already standing there when the screen fades in. Into a door: walk into the hole,
 *Sound effect* `$51` (the door), *Disappear* — and keep the door itself out of the room
@@ -204,7 +208,9 @@ more (e.g. *Wait until everyone stops* = wait for the walks / hops / flights tha
 started with "the next step starts at once").
 
 **The picture (the stage)** is the room screen with every actor drawn as the
-game draws them, **facing** the way the scene has turned them (the yellow wedge
+game draws them (the player as Milly with the Milly hook on), with a hatched border for
+**off the screen** (whoever stands there is out of view in the game — drag an NPC
+there to walk him off; drag the player there for a stand-in walk), **facing** the way the scene has turned them (the yellow wedge
 shows it too), after the step selected in the list. The selected step's
 movement is drawn as an **arrow** (walks: the path tile by tile; hops / flights:
 an arc; appearing: a ring). Faded = hidden at that moment; *?* after a name =
@@ -257,7 +263,8 @@ YES / If NO / Then / Otherwise* row; ▲ ▼ ⧉ ✕ move, duplicate, remove):
 | Story point (S153) | the ORIGINAL game's story jumps to a point of its own story (e.g. "everything done"): every game flag and room state its scripts would have left, at once — your own flags stay. See *Your title screen and your ending* |
 | Roll the credits (S153) | the credits (Title & ending… sets the pages), then the game goes on in the room and tile you pick — its entry scenes play. The scene ends here |
 | TO BE CONTINUED (S153) | the game's "…TO BE CONTINUED", "save?" → YES saves; then the player switches off. CONTINUE comes back to this room, **without** its entry scenes — start the post-game from a talk / step-on scene or a door. The scene ends here |
-| Turn flags ON / OFF, Give an item / a monster, Battle, Warp the player, Stop here | as in conversations (S151 r2: a Give with no room ends the scene after its "full" words, unless *When there is no room* says carry on); *Warp the player* can go **home — the hub** (see *The hub*), to any of your rooms or any game room — only to a screen that room has (a missing screen would crash the game; the build stops) |
+| Walk the player off the screen | under **Leave the screen / warp**: the player disappears, a look-alike stand-in (a cast member made for you: *Milly (stand-in)*, or Terry's look-alike) appears on her tile and walks off that edge — vanilla's roots room does it with Terry. End the scene with *Warp the player* to one of your rooms (she is shown again there) |
+| Turn flags ON / OFF, Give an item / a monster, Battle, Warp the player, Stop here | *Warp the player*, *Refresh the room* and *Stop here* are under **Leave the screen / warp**; each ENDS the scene — steps after them never run (a flag step there is red, with **Fix it**). The rest as in conversations (S151 r2: a Give with no room ends the scene after its "full" words, unless *When there is no room* says carry on); *Warp the player* can go **home — the hub** (see *The hub*), to any of your rooms or any game room — only to a screen that room has (a missing screen would crash the game; the build stops) |
 
 **Where the player stands.** In an entry scene the walks of the player are
 counted from *Player starts at*; on a step-on spot he stands on it. When the
@@ -275,7 +282,123 @@ the trigger) — the exact thing.
 
 **Problems** are listed under the picture (red = it cannot be built: an
 unknown actor, an NPC with different numbers in different states, a piece of
-tiles past the screen edge …; orange = worth knowing).
+tiles past the screen edge, a flag step after the warp, the player walked off the
+screen …; orange = worth knowing). A problem the editor can mend has a **Fix it**
+link on its line.
+
+## A walk over several screens, step by step
+
+How to make a helper lead the player across screens with no control, as the old man walks
+Terry out of the roots room and up GreatTree. The example is the Milayou intro: Warubou
+meets Milly in the roots room, they walk off the bottom together, and on GreatLog
+screen 10 they walk up together. Every picture here is the real editor or the real game.
+
+![The two scenes and what joins them](img/walk_chain.png)
+
+### The four rules
+
+1. **One scene plays on one screen.** To go on, the scene ends with **Warp the
+   player** to the next screen, and that screen has its own scene (*Plays when: entering
+   the room*).
+2. **A warp ENDS the scene.** Any step after it never runs. So *Turn flags ON* (the flag
+   the next scene waits for) goes **above** the warp. The editor shows a red problem with a
+   **Fix it** link when a flag step sits after the warp.
+3. **The player cannot walk off a screen in a scene** (the screen would scroll). The
+   game's way: the player disappears and a look-alike **stand-in** walks off in her place.
+   The editor does it for you (below). Other NPCs may walk off freely.
+4. **The helper on the next screen is an ordinary NPC**, *shown when* the walk's flag is
+   **ON**, so he is already standing there when the screen fades in.
+
+### Part 1: the first screen (the roots room)
+
+Open the scene (Cutscenes → **Your cutscenes** → *Warubou meets Milly*, or Milly hook…
+→ **Edit the scene…**).
+
+1. After his words: **Warubou walks to** (5, 9), below the screen. Tick **the next step
+   starts at once (walk together with it)**, so the next walk starts in the same frame.
+2. **Make Milly walk off the screen.** Any one of these:
+   - drag the player on the picture into the hatched **off the screen** border, or
+   - **＋ Add step ▾ → Leave the screen / warp → Walk the player off the screen
+     (stand-in) → off the bottom edge**, or
+   - right-click the player → **Walk off the screen (the game's way: a stand-in)**.
+
+   ![The Leave the screen / warp menu](img/walk_add_step_menu.png)
+
+   The editor adds four steps and a cast member *Milly (stand-in)* (Terry's look-alike
+   without the Milly hook): *the player disappears*, *Milly (stand-in) appears* on her
+   tile, *faces down*, *walks to* (5, 8). In the picture the stand-in is drawn in the
+   off-screen border (veiled: the game does not show her there).
+
+   ![The stand-in's walk off the bottom](img/walk_roots_standin.png)
+
+3. **＋ Add step ▾ → Story → Turn flags ON**: the flag of the walk (here
+   *firstentry_walk1*; **New flag…** makes one).
+4. **＋ Add step ▾ → Leave the screen / warp → Warp the player**: the room, the screen
+   and the tile she arrives on (GreatLog, screen 10, (7, 7)). It must be the LAST step.
+   She is shown again when she arrives (the build adds that for you).
+
+   ![The warp, the last step](img/walk_warp.png)
+
+If the flag step is below the warp, the scene says so in red. Click **Fix it: move it
+above the warp**:
+
+![A flag step after the warp never runs](img/walk_flag_after_warp.png)
+
+### Part 2: the next screen (GreatLog screen 10)
+
+1. **The helper (Rooms tab).** Screen 10 → select the tile → **+ NPC** (Warubou's
+   sprite, facing up) → name him (here *WaroubouHelper*). In the NPC panel, **shown when →
+   Flags…** → *These flags are ON:* the walk's flag. (Not OFF: OFF would hide him exactly
+   while the walk plays.)
+
+   ![The helper NPC, shown when the walk's flag is ON](img/walk_shown_when.png)
+
+   ![The Shown when dialog](img/walk_shown_when_dialog.png)
+
+2. **The scene (Cutscenes → ＋ New cutscene…).** The room, **screen 10**, *Plays when:
+   entering the room*, **Plays once**, **Only when flags… ▾** → the walk's flag ON.
+   **Player starts at** = the warp's tile (7, 7), facing up.
+3. Steps: *Say* … ; *WaroubouHelper walks to* (7, −1) with **the next step starts at
+   once** ticked; *the player walks to* (7, 0); *Wait until everyone stops*; *Turn flags
+   OFF* the walk's flag (the helper is gone at the next load).
+
+   ![Walking together: the first walk starts the next step at once](img/walk_together.png)
+
+4. To go on to the screen above, do Part 1 again on this screen: the stand-in walks off
+   the top edge, *Turn flags ON* the next flag, *Warp the player* to screen 6, and a scene
+   there. To give control back instead, end the scene with the player on the screen (no
+   stand-in): she walks on by herself.
+
+### Part 3: check it
+
+- **▶ Preview** plays the scene on the picture; the slider scrubs. People in the
+  off-screen border are out of view in the game.
+- **▶ Play in the game** builds and plays it in the real game. For the whole chain,
+  **Build** and start a NEW GAME in the emulator.
+
+![The intro in the game](img/walk_in_game.png)
+
+### My next scene does not play: checklist
+
+- Is the *Turn flags ON* step **above** the warp? (A red problem with **Fix it** says
+  so.)
+- Does the warp go to the screen and tile the next scene is on (its **Player starts
+  at**)?
+- Does the next scene wait for the same flag (**Only when flags… ▾** ON) and play on
+  *entering the room*?
+- Is the helper *shown when* the flag is **ON**?
+- **Plays once** flags are saved: in a test save where the scene already played, it does
+  not play again. Test from a NEW GAME (or ▶ Play in the game, which sets the flags for
+  you).
+
+### Do I need more room states for a walk?
+
+**No**, not for the walk itself. The helper comes and goes with **shown when** flags, and
+scenes start on flags. A screen needs a second room state only when the walk takes the
+player **onto a door or exit**: a door fires the moment she steps on it, even in a scene.
+Then keep the door out of the state the scene plays in (+ Add state → Duplicate this
+state, the door in the new state only, a state rule on the walk's flag); the build
+refuses the scene otherwise. See *Your own opening*, part 5.
 
 ## Changing a game scene in a copied room
 

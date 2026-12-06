@@ -105,6 +105,7 @@ class MillyMixin:
                     if 'move' in st:
                         st['move'] = {'dest': dest['dest'], 'screen': int(dest.get('screen', 0)),
                                       'x': int(dest['x']), 'y': int(dest['y'])}
+                        MH.sync_exit(sc, st['move'])       # stand-in for your rooms
                         self.touch()
                         return True
         return False

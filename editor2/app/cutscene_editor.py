@@ -36,6 +36,8 @@ from editor2.core import cutscene_doc as CD
 FACE_SPRITES = os.path.join(REPO, 'extracted', 'npc_facing_sprites')
 OLD_SPRITES = os.path.join(REPO, 'extracted', 'npc_field_sprites')
 S = 3                                     # stage scale
+EDGE = 1                                  # the tiles past the edge a drag can reach
+EDGE_PX = 8                               # the off-screen border drawn (half a tile)
 DIRS = CB.DIR_NAMES
 KIND_COLOUR = {
     'say': '#f0e6a0', 'ask': '#f0e6a0', 'if': '#aaaaaa', 'set': '#c8aaff', 'clear': '#c8aaff',
@@ -48,19 +50,25 @@ KIND_COLOUR = {
     'take_item': '#ffdc96', 'gold': '#ffdc96', 'refresh': '#ffaa78',      # S129
     'story_point': '#c8aaff', 'credits': '#ff9ad0', 'to_be_continued': '#ff9ad0'}   # S153
 ADD_GROUPS = [
+    # the steps that end the scene, first in the menu (the warp was under Story)
+    ('Leave the screen / warp', ['move', 'refresh', 'end']),
     ('Actors', ['walk', 'face', 'show', 'hide', 'anim', 'fly']),
     ('Text and choices', ['say', 'ask', 'if', 'name_hero']),
     ('Time', ['wait', 'wait_walks']),
     ('Screen', ['shake', 'fade', 'flash', 'tiles', 'followers']),
     ('Sound', ['music', 'sound']),
     ('Story', ['set', 'clear', 'give_item', 'give_monster', 'take_item', 'gold', 'heal',
-               'battle', 'move', 'refresh', 'end']),
+               'battle']),
     ('The ending', ['story_point', 'credits', 'to_be_continued']),       # S153 (ROADMAP E5)
 ]
 # S119b (user: "Can you not hover or explain what is e.g. 'wait until everyone
 # stops'?"): what each step does — under the form's title, on the Add step menu and
 # on the step list (hover); FIELD_HELP / CHECK_HELP = hover text of the form rows.
 STEP_HELP = {
+    'walk_off': 'The game\'s way to walk the player off the screen (vanilla\'s roots room does '
+                'it with Terry): the player disappears and a look-alike stand-in (a cast member '
+                'made for you) walks out of view in his place. Then end the scene with "Warp '
+                'the player" — he is shown again where he arrives.',
     'say': 'Shows text boxes (2 lines each, drawn as in the game). The player presses A '
            'after each box; the scene goes on when the last one is closed.',
     'ask': 'Text whose last box ends in a YES / NO choice (the cursor starts on NO, as in the '
@@ -243,7 +251,10 @@ class Sprites:
 
 class Stage(QWidget):
     """One room screen with the scene's actors. Cell coordinates are the
-    screen's (0-9, 0-7); actors are given in the room's absolute pixels."""
+    screen's (0-9, 0-7); actors are given in the room's absolute pixels.
+    A border round the screen (EDGE_PX drawn, EDGE tiles reachable) shows who
+    stands OFF the screen (hatched, veiled) and takes a drop — drag someone there
+    to walk him out of view."""
     actorDragged = Signal(str, int, int)
     actorPicked = Signal(str)
     menuAt = Signal(object, int, int, QPoint)        # actor name or None, cell, global pos
@@ -251,8 +262,10 @@ class Stage(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setFixedSize(160 * S, 128 * S)
+        self.M = EDGE_PX * S                  # the border, in widget pixels
+        self.setFixedSize(160 * S + 2 * self.M, 128 * S + 2 * self.M)
         self.setMouseTracking(True)
+        self.player_sprite = 'player'         # Milly ($14) with the Milly hook on
         self.bg = None
         self.screen = 0
         self.actors = {}          # name -> dict(x, y, face, shown, known, sprite, monster, step)
@@ -273,10 +286,17 @@ class Stage(QWidget):
 
     def to_widget(self, px, py):
         col, row = self.screen % 4, self.screen // 4
-        return QPointF((px - 8 - col * 160) * S, (py - 8 - row * 128) * S)
+        return QPointF((px - 8 - col * 160) * S + self.M, (py - 8 - row * 128) * S + self.M)
 
     def cell_at(self, pos):
-        return int(pos.x() // (16 * S)), int(pos.y() // (16 * S))
+        return int((pos.x() - self.M) // (16 * S)), int((pos.y() - self.M) // (16 * S))
+
+    @staticmethod
+    def on_screen(c):
+        return c is not None and 0 <= c[0] <= 9 and 0 <= c[1] <= 7
+
+    def in_reach(self, c):
+        return c is not None and -EDGE <= c[0] <= 9 + EDGE and -EDGE <= c[1] <= 7 + EDGE
 
     def actor_at(self, pos):
         for name, a in sorted(self.actors.items(), key=lambda kv: kv[0] != self.selected):
@@ -288,12 +308,21 @@ class Stage(QWidget):
     # -------------------------------------------------------------- paint
     def paintEvent(self, _ev):
         p = QPainter(self)
+        M = self.M
+        # the off-screen border — hatched, with a label
+        p.fillRect(self.rect(), QColor(24, 26, 32))
+        p.fillRect(self.rect(), QBrush(QColor(255, 255, 255, 18), Qt.BDiagPattern))
+        p.setPen(QColor(150, 160, 180))
+        p.setFont(QFont('Helvetica', 8))
+        if M:
+            p.drawText(QRectF(0, 0, self.width(), M), Qt.AlignCenter,
+                       'off the screen — drag someone here to walk him out of view')
         sh = self.effects.get('shake', (0, 0))
-        p.translate(sh[0] * S, sh[1] * S)
+        p.translate(sh[0] * S + M, sh[1] * S + M)
         if self.bg is not None:
             p.drawPixmap(0, 0, self.bg)
         else:
-            p.fillRect(self.rect(), QColor(40, 40, 40))
+            p.fillRect(QRectF(0, 0, 160 * S, 128 * S), QColor(40, 40, 40))
         p.setPen(QPen(QColor(255, 255, 255, 38), 1))
         for x in range(1, 10):
             p.drawLine(x * 16 * S, 0, x * 16 * S, 128 * S)
@@ -313,10 +342,21 @@ class Stage(QWidget):
             p.setFont(QFont('Helvetica', 8))
             p.drawText(QRectF(cx * 16 * S, cy * 16 * S - 13, 16 * S, 12), Qt.AlignCenter,
                        f'NPC {n}')
+        p.translate(-M, -M)                     # actors / moves are in widget pixels
         for mv in self.moves:
             self._draw_move(p, *mv)
         for name, a in sorted(self.actors.items(), key=lambda kv: kv[1]['y']):
             self._draw_actor(p, name, a)
+        p.translate(M, M)
+        if M:
+            # a veil over whoever stands off the screen (the game does not show him)
+            veil = QPainterPath()
+            veil.addRect(QRectF(-M, -M, 160 * S + 2 * M, 128 * S + 2 * M))
+            inner = QPainterPath()
+            inner.addRect(QRectF(0, 0, 160 * S, 128 * S))
+            p.fillPath(veil.subtracted(inner), QColor(24, 26, 32, 120))
+            p.setPen(QPen(QColor(255, 255, 255, 140), 2))
+            p.drawRect(QRectF(0, 0, 160 * S, 128 * S))
         if self._drag is not None and self._drag_cell is not None:
             cx, cy = self._drag_cell
             p.setPen(QPen(QColor(255, 255, 80), 2))
@@ -329,21 +369,22 @@ class Stage(QWidget):
             p.drawRect(cx * 16 * S, cy * 16 * S, 16 * S, 16 * S)
         fade = self.effects.get('fade', 0)
         if fade:
-            p.fillRect(self.rect(), QColor(0, 0, 0, int(255 * fade)))
+            p.fillRect(QRectF(0, 0, 160 * S, 128 * S), QColor(0, 0, 0, int(255 * fade)))
         if self.effects.get('flash'):
-            p.fillRect(self.rect(), QColor(255, 255, 240, 200))
+            p.fillRect(QRectF(0, 0, 160 * S, 128 * S), QColor(255, 255, 240, 200))
         if self.text:
             self._draw_text(p, self.text)
         if self.hover is not None:
             p.resetTransform()
             p.setPen(QColor(255, 255, 255))
             p.setFont(QFont('Menlo', 10))
-            p.drawText(6, 128 * S - 6, f'tile ({self.hover[0]}, {self.hover[1]})')
+            p.drawText(6, self.height() - 4, f'tile ({self.hover[0]}, {self.hover[1]})'
+                       + ('' if self.on_screen(self.hover) else ' — off the screen'))
         p.end()
 
     def _draw_actor(self, p, name, a):
         pt = self.to_widget(a['x'], a['y'])
-        pm = Sprites.frame('player' if name == CB.PLAYER else a.get('sprite') or 0,
+        pm = Sprites.frame(self.player_sprite if name == CB.PLAYER else a.get('sprite') or 0,
                            a.get('face', 0), a.get('step', 0), a.get('monster'))
         p.setOpacity(1.0 if a.get('shown', True) else 0.32)
         if pm is not None:
@@ -447,10 +488,10 @@ class Stage(QWidget):
         pos = ev.position().toPoint()
         c = self.cell_at(pos)
         if c != self.hover:
-            self.hover = c if 0 <= c[0] < 10 and 0 <= c[1] < 8 else None
+            self.hover = c if self.in_reach(c) else None
             self.update()
         if self._drag is not None and (pos - self._drag[1]).manhattanLength() > 6:
-            self._drag_cell = c
+            self._drag_cell = c if self.in_reach(c) else self._drag_cell
             self.update()
 
     def mouseReleaseEvent(self, ev):
@@ -1383,6 +1424,15 @@ class CutsceneEditor(QWidget):
                 a = sub.addAction(CB.STEP_NAMES[k])
                 a.setToolTip(STEP_HELP.get(k, ''))
                 a.triggered.connect(lambda _c=False, k=k: self.add_step(k))
+            if kinds and kinds[0] == 'move':
+                # the game's way off the screen, next to the warp that must follow it
+                off = sub.addMenu('Walk the player off the screen (stand-in) ▸')
+                off.setToolTipsVisible(True)
+                for d in ('down', 'up', 'left', 'right'):
+                    a = off.addAction(f'off the {"bottom" if d == "down" else "top" if d == "up" else d} edge')
+                    a.setToolTip(STEP_HELP['walk_off'])
+                    a.triggered.connect(lambda _c=False, d=d: self.walk_off(
+                        self._new_step_path(), direction=d, insert=True))
         self.add_btn.setMenu(menu)
         tb.addWidget(self.add_btn)
         for txt, fn, tip in (('▲', lambda: self.move_step(-1), 'Move up'),
@@ -1456,6 +1506,9 @@ class CutsceneEditor(QWidget):
         self.problems = QLabel('')
         self.problems.setWordWrap(True)
         self.problems.setTextFormat(Qt.RichText)
+        self.problems.setOpenExternalLinks(False)
+        self.problems.setTextInteractionFlags(Qt.LinksAccessibleByMouse)
+        self.problems.linkActivated.connect(self._fix_link)     # "Fix it"
         mv.addWidget(self.problems)
         mv.addStretch(1)
         split.addWidget(mid)
@@ -1521,6 +1574,12 @@ class CutsceneEditor(QWidget):
             self.state_box.addItem(f'state {k}', k)
         self.state_box.setCurrentIndex(min(self.state_view, self.state_box.count() - 1))
         self._busy = False
+        try:                                # the player drawn as Milly with the hook on
+            from editor2.core import milly as _M
+            self.stage.player_sprite = (_M.SPRITE if _M.hook(self.s.doc.custom) is not None
+                                        else 'player')
+        except Exception:                                # noqa: BLE001
+            self.stage.player_sprite = 'player'
         self._trigger_widgets()
         self._background()
         self.refresh()
@@ -1611,8 +1670,28 @@ class CutsceneEditor(QWidget):
             return
         errs, warns, self.lw = CD.problems(self.s.doc, self.room(), self.scene)
         self._fill_tree()
-        msgs = [f'<span style="color:#ff7070">✖ {e}</span>' for e in errs] + \
-               [f'<span style="color:#e8b060">⚠ {w}</span>' for w in warns]
+        # a problem the editor can mend gets a "Fix it" link on its line
+        fixes = {}
+        for fx in getattr(self.lw, 'fixes', []) or []:
+            ctx = 'step ' + '.'.join(str(x) for x in fx['path'])
+            fixes.setdefault(ctx, fx)
+        link_txt = {'stand_in': 'Fix it: a stand-in walks off, the player waits hidden',
+                    'above_end': 'Fix it: move it above the warp'}
+
+        def esc(t):
+            return str(t).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+        def line(msg, colour, mark):
+            ctx = msg.split(':', 1)[0]
+            out = f'<span style="color:{colour}">{mark} {esc(msg)}</span>'
+            fx = fixes.pop(ctx, None)
+            if fx is not None:
+                href = f"fix:{fx['kind']}:{'.'.join(str(x) for x in fx['path'])}"
+                out += (f' <a href="{href}" style="color:#8cf">{link_txt.get(fx["kind"], "Fix it")}'
+                        '</a>')
+            return out
+        msgs = [line(e, '#ff7070', '✖') for e in errs] + \
+               [line(w, '#e8b060', '⚠') for w in warns]
         self.problems.setText('<br>'.join(msgs) if msgs else
                               '<span style="color:#7c7">✔ no problems</span>')
         self._show_selected()
@@ -1969,6 +2048,14 @@ class CutsceneEditor(QWidget):
         """Drag an actor to a tile: the selected walk of that actor goes there,
         or a new walk is added after the selected step."""
         st = self.selected_step()
+        if name == CB.PLAYER and not Stage.on_screen((cx, cy)):
+            # the player off the screen = the game's way (a stand-in walks)
+            if st is not None and CB.step_kind(st) == 'walk' and \
+                    str(st['walk'].get('actor', '')).lower() == CB.PLAYER:
+                self.walk_off(self.path, to=[cx, cy])
+            else:
+                self.walk_off(self._new_step_path(), to=[cx, cy], insert=True)
+            return
         if st is not None and CB.step_kind(st) == 'walk' and st['walk'].get('actor') == name:
             st['walk']['to'] = [cx, cy]
             lst, i = list_at(self.scene['steps'], self.path)
@@ -1982,6 +2069,61 @@ class CutsceneEditor(QWidget):
             self.commit(f'Cutscene: {name} lands on ({cx}, {cy})')
             return
         self.add_step('walk', {'walk': {'actor': name, 'to': [cx, cy]}})
+
+    def _new_step_path(self):
+        """The path a new step gets (after the selection / into a branch row / at the end)."""
+        steps = self.scene.setdefault('steps', [])
+        p = self.path
+        if not p or p == ('end',):
+            return (len(steps),)
+        if isinstance(p[-1], str):
+            return p + (len(get_at(steps, p[:-1]).get(p[-1]) or []),)
+        return p[:-1] + (p[-1] + 1,)
+
+    def walk_off(self, path, to=None, direction=None, insert=False):
+        """the player walks off the screen the game's way (cutscene_doc.walk_player_off)."""
+        if self.scene is None or path is None:
+            return
+        self.form.flush()
+        self._do_later()
+        sid, rid = self.scene_id, self.room_id
+        if insert and direction is None:
+            # a new walk: put a plain player walk there first, then convert it
+            def op(doc):
+                r, sc = CD.find(doc, sid)
+                sc2 = copy.deepcopy(sc)
+                lst = sc2.setdefault('steps', [])
+                for k in path[:-1]:
+                    lst = lst[k] if isinstance(k, int) else lst.setdefault(k, [])
+                lst.insert(path[-1], {'walk': {'actor': CB.PLAYER, 'to': list(to)}})
+                CD.set_scene(doc, sid, sc2)
+                return CD.walk_player_off(doc, rid, sid, path, to=to)
+        else:
+            def op(doc):
+                return CD.walk_player_off(doc, rid, sid, path, to=to, direction=direction)
+        res = self._push('Cutscene: the player walks off the screen (stand-in)', op)
+        if res is not None:
+            self.path = tuple(res)
+            self._reload()
+
+    def _fix_link(self, href):
+        """a "Fix it" link of the problems line."""
+        try:
+            _f, kind, ps = href.split(':', 2)
+            path = tuple(int(x) if x.lstrip('-').isdigit() else x for x in ps.split('.'))
+        except ValueError:
+            return
+        sid = self.scene_id
+        if kind == 'stand_in':
+            self.walk_off(path)
+        elif kind == 'above_end':
+            self.form.flush()
+            self._do_later()
+            res = self._push('Cutscene: move the step above the warp',
+                             lambda doc: CD.move_above_end(doc, sid, path))
+            if res is not None:
+                self.path = tuple(res)
+                self._reload()
 
     def _actor_picked(self, name):
         self.stage.selected = name
@@ -2042,6 +2184,17 @@ class CutsceneEditor(QWidget):
             if name != CB.PLAYER:
                 m.addAction(f'{who} disappears (flickering)').triggered.connect(
                     lambda: self.add_step('hide', {'hide': {'actor': name, 'how': 'flicker'}}))
+            if name == CB.PLAYER:
+                # as the game's roots room — a look-alike walks off, the player waits hidden
+                sub = m.addMenu('Walk off the screen (the game\'s way: a stand-in) ▸')
+                sub.setToolTipsVisible(True)
+                for d in ('down', 'up', 'left', 'right'):
+                    a = sub.addAction(d)
+                    a.setToolTip('The player disappears and a look-alike (Milly / Terry stand-in, '
+                                 'a cast member made for you) walks off this edge. End the scene '
+                                 'with "Warp the player" — she is shown again where she arrives.')
+                    a.triggered.connect(lambda _c=False, d=d: self.walk_off(
+                        self._new_step_path(), direction=d, insert=True))
             sub = m.addMenu(f'{who} moves')
             for k, (npc, pl, lbl) in CB.ANIMS.items():
                 if (pl if name == CB.PLAYER else npc) is not None:

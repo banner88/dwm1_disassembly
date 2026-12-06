@@ -362,3 +362,131 @@ def problems(doc, room, scene):
                     enemies=[e.get('id') for e in (doc.data.get('progression') or {})
                              .get('enemies') or []])
     return lw.errors, lw.warnings, lw
+
+
+# ------------------------------------------------------------------ walking off the screen
+# The game never walks the PLAYER off a screen in a script (the screen would scroll under
+# the walk). Vanilla's roots room (map $08 script 0, Terry's branch): the player is hidden,
+# Terry's look-alike NPC (actor 2) walks 64 px down beside the old man (`$FF1B 2,+$40`,
+# `$FF1B 1,+$30`, `$FF19`), then `$FF0F $0009, $00F8, $0008` (op $0F to map $09). The same here: a
+# hidden cast member that looks like the player stands in for him, the player waits
+# hidden, the scene ends with "Warp the player" (the build shows him again on arrival —
+# cutscene_build._show_after_hidden_warps).
+
+STAND_IN_MILLY = 0x14             # Milayou's NPC sprite (the Milly hook's player)
+STAND_IN_TERRY = 0x5E             # Terry's NPC sprite (vanilla $08 actor 2)
+ENDERS = ('move', 'end', 'refresh', 'credits', 'to_be_continued')
+
+
+def stand_in_name(custom):
+    from . import milly as M
+    return 'Milly (stand-in)' if M.hook(custom) is not None else 'Terry (stand-in)'
+
+
+def stand_in_sprite(custom):
+    from . import milly as M
+    return STAND_IN_MILLY if M.hook(custom) is not None else STAND_IN_TERRY
+
+
+def _get(steps, path):
+    cur = steps
+    for k in path[:-1]:
+        cur = cur[k] if isinstance(k, int) else cur.setdefault(k, [])
+    return cur, path[-1]
+
+
+def player_before(doc, room, scene, path):
+    """The player's state right before the step at `path`: {x, y, face, shown, known}
+    (room pixels; face 0 down / 1 left / 2 up / 3 right)."""
+    sc = copy.deepcopy(scene)
+    lst, i = _get(sc.setdefault('steps', []), tuple(path))
+    if i < len(lst):
+        lst[i] = {'wait_walks': True}           # a no-op in its place: the state AT the step
+    else:
+        lst.append({'wait_walks': True})
+    _e, _w, lw = problems(doc, room, sc)
+    for r in lw.info:
+        if tuple(r['path']) == tuple(path):
+            return r['state'][CB.PLAYER]
+    return lw.snapshot()[CB.PLAYER]
+
+
+def ensure_stand_in(doc, room_id, screen, cell, face='down'):
+    """The screen's stand-in cast member (made when missing, on `cell`). Returns its name."""
+    room = doc.room(room_id)
+    name = stand_in_name(doc.custom)
+    for st in screen_states(room, screen):
+        for e in st.get('npcs') or []:
+            if e.get('actor') == name:
+                return name
+    add_cast(doc, room_id, screen, name, stand_in_sprite(doc.custom), cell[0], cell[1], face)
+    return name
+
+
+def walk_player_off(doc, room_id, scene_id, path, to=None, direction=None):
+    """Turn the player's walk at `path` (or, with `direction`, a new walk inserted at
+    `path`) into the game's way of leaving the screen: the player disappears, the
+    stand-in appears on his tile and walks to `to` (the walk keeps its options —
+    "the next step starts at once", run, the path). Mutates the project (one
+    SnapshotCommand in the editor); returns the path of the stand-in's walk."""
+    room, sc = find(doc, scene_id)
+    if room.get('id') != room_id:
+        raise KeyError(scene_id)
+    screen = int(sc.get('screen', 0))
+    path = tuple(path)
+    steps = sc.setdefault('steps', [])
+    lst, i = _get(steps, path)
+    old = lst[i] if i < len(lst) else None
+    if old is not None and CB.step_kind(old) == 'walk' and \
+            str((old['walk'] or {}).get('actor', '')).lower() == CB.PLAYER and direction is None:
+        opts = {k: v for k, v in (old['walk'] or {}).items() if k not in ('actor', 'to')}
+        to = list(to or old['walk'].get('to') or [])
+        replace = True
+    else:
+        opts, replace = {}, False
+    pl = player_before(doc, room, sc, path)
+    if not pl.get('known', True):
+        raise ValueError('where the player stands is not known at this step (after a talk or '
+                         'a branch) — the stand-in needs his tile')
+    if not pl.get('shown', True):
+        raise ValueError('the player is already hidden here')
+    fx, fy = CB.px_cell(screen, pl['x'], pl['y'])
+    cell = (int(round(fx)), int(round(fy)))
+    face = CB.DIR_NAMES[pl.get('face', 0) & 3]
+    if direction is not None:
+        # one tile past the edge, in line with the player (vanilla: Terry (5, 4) -> (5, 8))
+        to = {'down': [cell[0], 8], 'up': [cell[0], -1],
+              'left': [-1, cell[1]], 'right': [10, cell[1]]}[direction]
+    if not to or len(to) != 2:
+        raise ValueError('where does the player walk to?')
+    name = ensure_stand_in(doc, room_id, screen, cell, face)
+    room = doc.room(room_id)
+    ent = CB.Cast(room, screen).entry(name)
+    show = {'actor': name, 'how': 'instant'}
+    if ent is not None and CB.entry_cell(ent) != cell:
+        show['at'] = list(cell)
+    new = [{'hide': {'actor': CB.PLAYER, 'how': 'instant'}},
+           {'show': show},
+           {'face': {'actor': name, 'dir': face}},
+           {'walk': dict({'actor': name, 'to': [int(to[0]), int(to[1])]}, **opts)}]
+    if replace:
+        lst[i:i + 1] = new
+    else:
+        lst[i:i] = new
+    set_scene(doc, scene_id, sc)
+    return path[:-1] + (i + 3,)
+
+
+def move_above_end(doc, scene_id, path):
+    """Move the step at `path` just above the step that ends the scene before it (the
+    warp …) in the same list. Returns its new path."""
+    _room, sc = find(doc, scene_id)
+    path = tuple(path)
+    lst, i = _get(sc.setdefault('steps', []), path)
+    j = next((k for k in range(i) if CB.step_kind(lst[k]) in ENDERS), None)
+    if j is None:
+        j = next((k for k in range(i) if CB.step_kind(lst[k]) in ('if', 'ask')), max(0, i - 1))
+    st = lst.pop(i)
+    lst.insert(j, st)
+    set_scene(doc, scene_id, sc)
+    return path[:-1] + (j,)

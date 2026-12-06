@@ -115,7 +115,43 @@ def s119_cutscene_editor(app, w, ct):
     last = ed.lw.info[-1]['state']
     assert ed.stage.actors['Guard']['x'] == last['Guard']['x'] == CB.cell_px(0, 4, 6)[0]
     grab = ed.stage.grab()
-    assert grab.width() == 480 and grab.height() == 384
+    # the stage has a hatched off-screen border (half a tile) round the screen
+    from editor2.app import cutscene_editor as _CE
+    m2 = 2 * _CE.EDGE_PX * _CE.S
+    assert grab.width() == 480 + m2 and grab.height() == 384 + m2, (grab.width(), grab.height())
+    # the player dragged into the border = the game's stand-in walk (one undo step); a flag
+    # step after the warp is red, and its "Fix it" link moves it above the warp; all undone
+    i0 = s.undo.index()
+    k0 = [CB.step_kind(x) for x in CD.find(s.doc, sid)[1]['steps']]
+    ed.path = ('end',)
+    ed._dragged('player', 5, 8)
+    app.processEvents()
+    r, sc = CD.find(s.doc, sid)
+    k2 = [CB.step_kind(x) for x in sc['steps']]
+    assert k2[-4:] == ['hide', 'show', 'face', 'walk'] and \
+        sc['steps'][-1]['walk']['actor'].endswith('(stand-in)') and \
+        sc['steps'][-1]['walk']['to'] == [5, 8], k2
+    assert s.undo.index() == i0 + 1 and 'still hidden' in ed.problems.text(), ed.problems.text()
+    mid = r['mapID'].replace('0x', '$')
+    fl = s.doc.flags()[0]['name']
+    ed.path = ('end',)
+    ed.add_step('move', {'move': {'dest': 'room:' + mid, 'screen': 0, 'x': 1, 'y': 1}})
+    ed.path = ('end',)
+    ed.add_step('set', {'set': [fl]})
+    app.processEvents()
+    href = f'fix:above_end:{len(k2) + 1}'
+    assert 'never turned ON' in ed.problems.text() and href in ed.problems.text(), ed.problems.text()
+    ed._fix_link(href)
+    app.processEvents()
+    r, sc = CD.find(s.doc, sid)
+    assert [CB.step_kind(x) for x in sc['steps']][-2:] == ['set', 'move'], sc['steps'][-3:]
+    assert 'no problems' in ed.problems.text(), ed.problems.text()
+    while s.undo.index() > i0:
+        s.undo.undo()
+    app.processEvents()
+    assert [CB.step_kind(x) for x in CD.find(s.doc, sid)[1]['steps']] == k0
+    print('OK: off-screen walk — the off-screen border, the player dragged off = a stand-in walk, '
+          '"Fix it" moves a flag above the warp, all undone')
     # S119 r2 (user: "Why cant I select npc in a custom room …"): the talk trigger
     # lists the NPCs without a scene name too; picking one names it
     ed.trig.setCurrentIndex(ed.trig.findData('talk'))
