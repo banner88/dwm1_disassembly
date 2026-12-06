@@ -393,7 +393,6 @@ def apply_preview_glyphs(custom):
 ROOTS_SOURCE = 0x08               # the tree-root chamber (Terry's dresser arrival)
 ROOTS_NAME = 'Roots room (Milly)'
 ROOTS_SCENE = 'milly_roots'
-STAND_IN = 'Milly (stand-in)'     # S178: = cutscene_doc.stand_in_name with the hook on
 WARUBOU_SPRITE = 0x39             # grey Warubou (the east room's NPC 2)
 ROOTS_ARRIVAL = (0, 5, 4, 'down')  # where Terry's NPC spins in ($08 state 6: (5, 4))
 ROOTS_TEXT = [                      # "Warubou:" takes 8 of box 1 line 1's 18 cells
@@ -467,59 +466,17 @@ def roots_scene(dest=None, naming=True):
             {'walk': {'actor': 'Warubou', 'to': [5, 5]}},
             *talk,
             {'walk': {'actor': 'Warubou', 'to': [5, 9], 'together': True}},
-            *exit_steps(dest),
+            {'walk': {'actor': 'player', 'to': [5, 7]}},
             {'move': dict(dest)},
         ]}
 
 
-# S178 (user: "doesnt walk offscreen in roots room unlike vanilla"): vanilla $08 hides the
-# player and walks Terry's look-alike NPC off the bottom beside the old man; the roots scene
-# does the same with Milly's stand-in (a cast member, roots_npcs) — when Warubou leads her
-# to one of YOUR rooms, which shows her again on arrival (cutscene_build.
-# _show_after_hidden_warps). A game room would not, so there she walks to the bottom row.
-PLAIN_EXIT = [{'walk': {'actor': 'player', 'to': [5, 7]}}]
-
-
-def standin_exit():
-    return [{'hide': {'actor': 'player', 'how': 'instant'}},
-            {'show': {'actor': STAND_IN, 'how': 'instant'}},
-            {'face': {'actor': STAND_IN, 'dir': 'down'}},
-            {'walk': {'actor': STAND_IN, 'to': [5, 8]}}]
-
-
-def exit_steps(dest):
-    return copy.deepcopy(standin_exit() if str((dest or {}).get('dest', '')).startswith('room:')
-                         else PLAIN_EXIT)
-
-
-def sync_exit(scene, dest):
-    """Switch the roots scene's way out (the default steps only) to fit `dest`: the
-    stand-in off the bottom for one of your rooms, the walk to the bottom row for a game
-    room. Steps the author changed are left alone. Mutates `scene`."""
-    steps = scene.get('steps') or []
-    i = next((j for j in range(len(steps) - 1, -1, -1) if 'move' in steps[j]), None)
-    if i is None:
-        return
-    want = exit_steps(dest)
-    for have in (standin_exit(), PLAIN_EXIT):
-        n = len(have)
-        if i >= n and steps[i - n:i] == have:
-            steps[i - n:i] = want
-            return
-
-
 def roots_npcs():
     """Warubou below the bottom edge (cell (5, 8)), facing up — the old man's
-    vanilla entry ($08 states 0-4: `$20, $08, $05, $08, $FF`) with sprite $39 — and
-    (S178) Milly's stand-in on her arrival tile, hidden until the scene walks her off
-    (vanilla's Terry NPC, actor 2)."""
+    vanilla entry ($08 states 0-4: `$20, $08, $05, $08, $FF`) with sprite $39."""
     return [{'kind': 'raw', 'bytes': ['0x20', f'0x{WARUBOU_SPRITE:02X}', '0x05', '0x08', '0xFF'],
              'actor': 'Warubou',
-             'comment': 'Warubou: below the screen, facing up (the old man\'s place in vanilla $08)'},
-            {'kind': 'npc', 'sprite': f'0x{SPRITE:02X}', 'x': ROOTS_ARRIVAL[1],
-             'y': ROOTS_ARRIVAL[2], 'facing': 'down', 'hidden': True, 'cast': True,
-             'script': 'none', 'actor': STAND_IN,
-             'comment': 'Milly\'s stand-in: walks off the screen while the player waits hidden'}]
+             'comment': 'Warubou: below the screen, facing up (the old man\'s place in vanilla $08)'}]
 
 
 def make_roots_room(room):

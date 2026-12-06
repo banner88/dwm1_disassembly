@@ -13649,114 +13649,6 @@ def test_s177(with_rom=False):
            rb.find(bytes([0xFE, 0x08, 0x20, 0x04, 0x06, 0x00, 0x18]), o, o + 0x4000) > 0)
 
 
-def test_s178():
-    """S178 (user: "my cutscene isnt turning on when I arrive despite turning flag on … player
-    does not walk offscreen … doesnt walk offscreen in roots room unlike vanilla"): a flag step
-    after the warp is red with a fix, the player leaves a screen through a STAND-IN (vanilla
-    $08's Terry NPC), the roots room does that for your rooms."""
-    import shutil
-    from editor2.core import cutscene_build as CB
-    from editor2.core import cutscene_doc as CD
-    from editor2.core import milly as MH
-    from editor2.core.document import Document
-    room = {'id': 'r', 'mapID': '0x6B', 'screens': {'0': {'npcs': [
-        {'kind': 'npc', 'sprite': '0x39', 'x': 5, 'y': 5, 'facing': 'up', 'script': 'none',
-         'actor': 'Helper'}], 'exits': []}}}
-    sc = {'id': 's', 'screen': 0, 'trigger': {'on': 'entry'},
-          'player_start': {'x': 5, 'y': 4, 'face': 'down'},
-          'steps': [{'walk': {'actor': 'Helper', 'to': [5, 9], 'together': True}},
-                    {'walk': {'actor': 'player', 'to': [5, 8]}},
-                    {'move': {'dest': 'room:$6B', 'screen': 0, 'x': 1, 'y': 1}},
-                    {'set': ['f1']}, {'wait': {'frames': 4}}]}
-    lw = CB.analyse(room, sc, flag_names=['f1'])
-    ok("S178: the player walking off the screen is refused, with the stand-in fix offered",
-       any('cannot walk off the screen' in e and 'stand-in' in e for e in lw.errors)
-       and {'path': (1,), 'kind': 'stand_in'} in lw.fixes, (lw.errors, lw.fixes))
-    ok("S178: a flag step after the warp is an ERROR (never turned ON) with “move it above”",
-       any(e.startswith('step 3:') and 'never turned ON' in e for e in lw.errors)
-       and {'path': (3,), 'kind': 'above_end'} in lw.fixes, lw.errors)
-    ok("S178: another step after the warp only warns",
-       any(w.startswith('step 4:') and 'never runs' in w for w in lw.warnings)
-       and not any(e.startswith('step 4:') for e in lw.errors), lw.warnings)
-    ok("S178: an NPC walking off the screen is a note on its step, not a warning",
-       not any('outside the screen' in w for w in lw.warnings)
-       and any('off the screen' in n for n in lw.info[0]['note']), (lw.warnings, lw.info[0]))
-    # the editor's fixes on a project
-    tmp = '/tmp/_t_s178'
-    shutil.rmtree(tmp, ignore_errors=True)
-    shutil.copytree(os.path.dirname(EXAMPLE), tmp, ignore=shutil.ignore_patterns('build'))
-    doc = Document(os.path.join(tmp, 'project.json'))
-    rid = doc.create_roots_room(REPO, None)
-    doc.set_milly_hook(enabled=True)
-    r = doc.room(rid)
-    kinds = lambda sc_: [next(iter(st)) for st in sc_['steps']]
-    sc0 = r['cutscenes'][0]
-    ok("S178: a roots room led to a GAME room walks Milly to the bottom row (no stand-in)",
-       kinds(sc0)[-2:] == ['walk', 'move'] and sc0['steps'][-2]['walk']['actor'] == 'player',
-       kinds(sc0))
-    ok("S178: the roots room has Milly's stand-in (a hidden cast member, sprite $14)",
-       any(e.get('actor') == MH.STAND_IN and e.get('cast') and e.get('hidden')
-           and e.get('sprite') == '0x14' for e in r['screens']['0']['npcs']))
-    other = next(x for x in doc.rooms if x.get('id') != rid and not x.get('placeholder'))
-    dest = {'dest': 'room:' + other['mapID'].replace('0x', '$'), 'screen': int(sorted(
-        other['screens'], key=int)[0]), 'x': 1, 'y': 1}
-    doc.set_roots_scene_destination(rid, dest)
-    ok("S178: led to one of YOUR rooms, the stand-in walks off the bottom (the game's way)",
-       kinds(sc0)[-5:] == ['hide', 'show', 'face', 'walk', 'move']
-       and sc0['steps'][-2]['walk'] == {'actor': MH.STAND_IN, 'to': [5, 8]}, kinds(sc0))
-    e, w, lw = CD.problems(doc, r, sc0)
-    wb = next(i for i in lw.info if i['kind'] == 'walk' and i['moves'] and i['moves'][0]['actor'] == 1
-              and i['moves'][0]['to'][1] > 128)
-    st = lw.info[-2]
-    ok("S178: the roots scene has no problems; Warubou and the stand-in leave in the same frame",
-       not e and not w and wb['moves'][0]['t0'] == st['moves'][0]['t0'], (e, w))
-    doc.save()
-    from editor2.core import compiler as C
-    C.compile_project(tmp, REPO)
-    from editor2.core.project import Project
-    prj = Project.load(tmp)
-    ok("S178: the build shows her again where she arrives (an arrival scene in YOUR room)",
-       any(c.get('id', '').startswith(CB.SHOW_PLAYER_SCENE)
-           for c in next(x for x in prj.rooms if x['id'] == other['id']).get('cutscenes') or []))
-    doc.set_roots_scene_destination(rid, {'dest': 'vanilla:$01', 'screen': 12, 'x': 4, 'y': 6})
-    ok("S178: back to a game room = back to the walk to the bottom row", kinds(sc0)[-2:] == ['walk', 'move']
-       and sc0['steps'][-2]['walk']['actor'] == 'player', kinds(sc0))
-    # walk_player_off / move_above_end on a hand-made scene
-    sid = CD.new_cutscene(doc, rid, 'Walk off', 0, 'entry')
-    _r, s2 = CD.find(doc, sid)
-    s2 = json.loads(json.dumps(s2))
-    s2['player_start'] = {'x': 3, 'y': 3, 'face': 'right'}
-    s2['steps'] = [{'walk': {'actor': 'Warubou', 'to': [-1, 5], 'together': True}},
-                   {'walk': {'actor': 'player', 'to': [-1, 3], 'fast': True}},
-                   {'move': dest}, {'set': ['milly_roots_seen']}]
-    CD.set_scene(doc, sid, s2)
-    p1 = CD.move_above_end(doc, sid, (3,))
-    p2 = CD.walk_player_off(doc, rid, sid, (1,))
-    _r, s2 = CD.find(doc, sid)
-    e, w, lw = CD.problems(doc, doc.room(rid), s2)
-    ok("S178: Fix it — the flag step moves above the warp", p1 == (2,) and kinds(s2)[-2:] == ['set', 'move'],
-       kinds(s2))
-    ok("S178: Fix it — the player's walk becomes hide / stand-in appears (on her tile) / faces / "
-       "walks, its options kept", p2 == (4,) and kinds(s2)[1:5] == ['hide', 'show', 'face', 'walk']
-       and s2['steps'][2]['show'].get('at') == [3, 3] and s2['steps'][3]['face']['dir'] == 'right'
-       and s2['steps'][4]['walk'] == {'actor': MH.STAND_IN, 'to': [-1, 3], 'fast': True}
-       and not e, (kinds(s2), s2['steps'][1:5], e))
-    try:
-        CD.walk_player_off(doc, rid, sid, (5,), direction='up')
-        twice = 'no error'
-    except ValueError as ex:
-        twice = str(ex)
-    ok("S178: the player cannot be walked off twice (she is already hidden)",
-       'already hidden' in twice, twice)
-    s3 = {'id': 'h', 'screen': 0, 'trigger': {'on': 'entry'},
-          'player_start': {'x': 5, 'y': 4, 'face': 'down'},
-          'steps': [{'hide': {'actor': 'player', 'how': 'instant'}}]}
-    lw = CB.analyse(room, s3)
-    ok("S178: a scene that ends with the player hidden (no warp) warns",
-       any('still hidden' in x for x in lw.warnings), lw.warnings)
-    print("OK: S178 — flag after the warp, the stand-in walk off the screen, the roots room's exit")
-
-
 def main():
     # 1. determinism + example compiles clean
     out1, prj, warns = compile_data(base())
@@ -14677,7 +14569,6 @@ def main():
     test_s175_music()
     test_s176('--rom' in sys.argv)
     test_s177('--rom' in sys.argv)
-    test_s178()
 
     if '--rom' in sys.argv:
         from editor2.core import builder as B

@@ -19,10 +19,7 @@ your room's own entry scene, if it has one, plays right after it.)
 
 **Roots room (Milly):** **Create the roots room** copies the game's tree-root chamber
 (where Terry spins in after his dresser) into your project. Instead of the old man, grey
-**Warubou** walks up, talks (4 text boxes) and leads her out of the room. (S178) When he
-leads her to one of your rooms they walk off the bottom together, as Terry and the old man
-do: Milly's **stand-in** (a hidden cast member of the room) walks in her place while she
-waits hidden; to a game room she walks to the bottom row and the warp follows. When no
+**Warubou** walks up, talks (4 text boxes) and leads her out of the room. When no
 arrival is set yet, Milly arrives there.
 
 - **Warubou leads her to** — where the scene sends her at the end: GreatTree (like

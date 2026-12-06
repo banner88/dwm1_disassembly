@@ -46,8 +46,7 @@ room → 4 New game → 5 the walk → 6 the throne room → 7 the first monster
 2. **Warubou asks her name** is on for a new roots room: his words, the naming screen
    (it offers MILLY), then his next words. Change his lines with **Edit the scene…**.
 3. **Warubou leads her to**: GREATLOG PATH, **screen 4**, the tile she arrives on (the
-   example: (4, 6)). OK. (S178) To one of your rooms, Milly's stand-in walks off the
-   bottom of the roots room with Warubou, as Terry does in the game.
+   example: (4, 6)). OK.
 
 ## 4. Where a new game starts — Cutscenes → New game…
 
@@ -69,10 +68,7 @@ room → 4 New game → 5 the walk → 6 the throne room → 7 the first monster
 
 A scene plays on **one screen**, and the player cannot walk off it in a scene. The
 game's own way (the old man walking Terry up GreatTree): one scene per screen, joined by
-a warp; the helper is an NPC of each screen. The same with pictures, and how to let her
-walk OFF the edge (a stand-in, as the roots room does): *Walks over several screens (an
-intro walk)*. **Warp the player** is in **＋ Add step ▾ → Leave the screen / warp**; it
-ends the scene, so every *Turn flags ON* goes above it.
+a warp; the helper is an NPC of each screen.
 
 1. **Flags** (any flag picker → **New flag…**): *path walk 1*, *path walk 2*.
 2. **Warubou on screen 4** (Rooms tab): select (4, 5) → **Add NPC here…** (his sprite),
@@ -205,9 +201,8 @@ into the party** — with **the player names it**.
 ## Good to know (found while building the example)
 
 - One scene, one screen: chain screens with one *arriving on the screen* scene each,
-  joined by *Warp the player* (walking the player herself off the edge in a scene is
-  refused — in the first test build it left Milly out of sight below the screen; S178:
-  a stand-in walks off instead, see *Walks over several screens*).
+  joined by *Warp the player* (walking the player off the edge in a scene is refused —
+  in the first test build it left Milly out of sight below the screen).
 - A door the scene walks the player into must be absent while the scene plays (part 5,
   step 6) — in a test build it fired mid-scene and the next room loaded twice.
 - A given monster used to arrive nameless ("0000") — it is named now (its species'
