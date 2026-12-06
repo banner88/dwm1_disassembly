@@ -416,6 +416,7 @@ class Lowerer:
         self.T = 0
         self.busy = {}                 # actor slot -> frame its queued move ends
         self.errors, self.warnings = [], []
+        self.fixes = []                # S178: [{path, kind}] one-click fixes the editor offers
         self.info = []                 # per step (play order of authored steps)
         self.ended = False
         self.acts = {}                 # slot -> Act
@@ -499,7 +500,7 @@ class Lowerer:
                            'is someone else')
         return n
 
-    def cell(self, v, ctx):
+    def cell(self, v, ctx, rec=None):
         try:
             x, y = int(v[0]), int(v[1])
         except (TypeError, ValueError, IndexError):
@@ -509,7 +510,10 @@ class Lowerer:
             self.err(ctx, f'cell ({x}, {y}) is too far outside the screen')
             return None
         if not (0 <= x <= 9 and 0 <= y <= 7):
-            self.warn(ctx, f'cell ({x}, {y}) is outside the screen (the actor walks out of view)')
+            if rec is not None:          # S178: a walk off the screen is meant — a note, not a warning
+                rec['note'].append(f'({x}, {y}) is off the screen: out of view')
+            else:
+                self.warn(ctx, f'cell ({x}, {y}) is outside the screen (the actor walks out of view)')
         return x, y
 
     def close(self):
@@ -572,7 +576,17 @@ class Lowerer:
                 rec.update(t1=self.T, state=self.snapshot(), ops1=len(self.ops))
                 continue
             if self.ended:
-                self.warn(ctx, 'never runs (the scene left the room / stopped before it)')
+                if k in ('set', 'clear'):
+                    # S178 (user: "my cutscene isnt turning on when I arrive despite turning
+                    # flag on"): a flag step after the warp never runs, so the next scene that
+                    # waits for the flag never plays — the commonest slip, so it is red
+                    self.err(ctx, f'this flag is never turned {"ON" if k == "set" else "OFF"} — '
+                                  'the scene already ended at the step before it (a warp / room '
+                                  'change ends the scene). Move this step ABOVE the warp')
+                    self.fixes.append({'path': pth, 'kind': 'above_end'})
+                else:
+                    self.warn(ctx, 'never runs — the scene already ended (a warp / room change / '
+                                   'Stop here before it); move it above that step or remove it')
             getattr(self, 's_' + k)(st, ctx, rec, pth)
             rec.update(t1=self.T, state=self.snapshot(), ops1=len(self.ops))
 
@@ -799,7 +813,7 @@ class Lowerer:
     def s_walk(self, st, ctx, rec, pth):
         w = st['walk'] or {}
         n = self.actor(w.get('actor'), ctx)
-        to = self.cell(w.get('to'), ctx)
+        to = self.cell(w.get('to'), ctx, rec)
         if n is None or to is None:
             return
         if n == 0 and not (0 <= to[0] <= 9 and 0 <= to[1] <= 7):
@@ -809,9 +823,15 @@ class Lowerer:
             # sight, until a later walk brought her in. The game never walks the player off
             # a screen: GreatTree's old man walks her to the edge, then op $0F (map_transition)
             # to the next screen, where its own entry script goes on (map $01 script 0).
-            self.err(ctx, 'the player cannot walk off the screen in a scene — walk to the edge, '
-                          'then "Warp the player" to the next screen (its own entry scene goes '
-                          'on there), as the game does on GreatTree')
+            # S178 (user: "doesnt walk offscreen in roots room unlike vanilla"): the game's
+            # roots room never walks the PLAYER off either — map $08 hides him and walks a
+            # Terry-shaped NPC (actor 2, +64 px) beside the old man, then op $0F. The editor
+            # offers exactly that: "Walk off the screen (stand-in)" (cutscene_doc.walk_player_off)
+            self.err(ctx, 'the player cannot walk off the screen in a scene (the screen would '
+                          'scroll). Do it the game\'s way: a look-alike "stand-in" walks off while '
+                          'the player waits hidden — click "Fix it" below (or right-click the '
+                          'player → Walk off the screen), then end with "Warp the player"')
+            self.fixes.append({'path': pth, 'kind': 'stand_in'})
             return
         self.close()
         a = self.acts[n]
@@ -1363,6 +1383,12 @@ class Lowerer:
         self.close()
         if self.busy or self.locked:
             self.wait_all()
+        if not self.ended and not self.acts[0].shown and not self.scene.get('_then_next'):
+            # S178: after a stand-in walk the player waits hidden — without a warp he would
+            # walk around invisible once the scene hands back control
+            self.warn('end', 'the player is still hidden when the scene ends — end it with '
+                             '"Warp the player" (he is shown again where he arrives) or add '
+                             '"Appear" (the player)')
         self.ops.append(f'label:{self.p}_done')
         return self.ops
 
@@ -1594,12 +1620,16 @@ def _show_after_hidden_warps(prj):
                     raise CutsceneError(
                         f"rooms[{r.get('id')}].cutscenes[{sc.get('id')}]: the player is hidden "
                         f"when the scene warps to {mv.get('dest')!r} — only one of your rooms "
-                        'shows him again on arrival; add "Appear" (the player) before the warp')
+                        'shows him again on arrival; warp to one of your rooms, or add "Appear" '
+                        '(the player) before the warp (after a stand-in walk too)')
                 need.setdefault(dest['id'], set()).add(int(mv.get('screen', 0)))
     for rid, keys in need.items():
         r = next(x for x in prj.rooms if x.get('id') == rid)
+        have = {str(x) for x in (r.get('screens') or {})}
         add = []
         for k in sorted(keys):
+            if str(k) not in have:
+                continue        # S178: the warp's own check names the missing screen
             sid = f'{SHOW_PLAYER_SCENE}_{k}'
             if any(c.get('id') == sid for c in r.get('cutscenes') or []):
                 continue

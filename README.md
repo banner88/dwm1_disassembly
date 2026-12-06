@@ -26,6 +26,7 @@ All credit for inital work is to that repo.
 | Look up a ROM data structure | `documentation/DATA_STRUCTURES.md` |
 | Avoid known landmines before patching | `documentation/KEY_LESSONS.md` |
 | Add/understand custom battle skills (effects, aliasing) | `documentation/BATTLE_SKILL_SYSTEM.md` |
+| Make a cutscene walk across screens (an intro walk, with pictures) | [`editor2/help/64b_intro_walk.md`](editor2/help/64b_intro_walk.md) (also in the editor: Help tab) |
 
 ## Quick start
 
