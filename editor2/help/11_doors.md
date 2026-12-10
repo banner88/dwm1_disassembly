@@ -38,6 +38,11 @@ each other. A door that is not connected does nothing in the game.
 - **Delete door** — removes this door; the door it was connected to stays,
   unconnected.
 - Drag the door on the canvas to move it; the other side follows.
+- **To another screen of the room:** right-click the door → **Move to screen ▸**
+  (it keeps its tile, then drag it), or **⌘X**, pick the screen, point at a tile, **⌘V**.
+  It keeps its name and connection; the other side follows. **⌘C / ⌘V** pastes a copy:
+  a new door, not connected yet. Either way it goes into every room state of that
+  screen (untick the states it should not be in).
 
 **Screen edges.** A door on the edge of a screen that borders another screen
 of the same room never fires: walking into that edge scrolls to the next

@@ -13755,6 +13755,70 @@ def test_offscreen_walk():
     print("OK: off-screen walk — flag after the warp, the stand-in walk off the screen, the roots room's exit")
 
 
+def test_object_move():
+    """Rooms tab: an object moved / copied to another screen of its room — every room
+    state there; a door keeps its link (its partner re-aims), a copied door is new and
+    unconnected, a taken NPC name gets a number, occupied tiles are refused, the scene
+    that used it is named."""
+    import shutil
+    from editor2.core.document import Document
+    tmp = '/tmp/_t_object_move'
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(os.path.dirname(EXAMPLE), tmp, ignore=shutil.ignore_patterns('build'))
+    doc = Document(os.path.join(tmp, 'project.json'))
+    rid = 'arena_clone'
+    r = doc.room(rid)
+    a = doc.add_door(rid, 0, 4, 3, name='A')
+    b = doc.add_door('gate_island', 0, 4, 3, name='B')
+    doc.link_doors(a, b)
+    sb0 = doc.door_end(b)['row']['screen_byte']
+    w = doc.move_object(rid, 0, 'exit', doc.door_end(a)['row'], 1, 5, 4)
+    ea, eb = doc.door_end(a), doc.door_end(b)
+    ok("object move: a door moved to another screen keeps its id, name and link",
+       ea['screen'] == 1 and (ea['x'], ea['y']) == (5, 4) and ea['name'] == 'A'
+       and ea['link'] == b and eb['link'] == a, (ea, w))
+    ok("object move: … into EVERY room state of the new screen, gone from the old one",
+       ea['states'] == list(range(len(doc.states(r, 1))))
+       and not any(e.get('door') == a for n in range(len(doc.states(r, 0)))
+                   for e in doc.exits_of(r, 0, n)), ea['states'])
+    ok("object move: the partner door now arrives on the new screen",
+       int(str(eb['row']['screen_byte']), 0) & 0x7F == 1 and eb['row']['screen_byte'] != sb0
+       and (eb['row']['spawn_x'], eb['row']['spawn_y']) == (5, 4), eb['row'])
+    w, row = doc.copy_object(rid, 'exit', ea['row'], 2, 2, 3)
+    ok("object move: a copied door is a new door, not connected, named “… copy”",
+       row['door'] not in (a, b) and not row.get('link') and row['name'] == 'A copy'
+       and 'not connected' in w[0], (row, w))
+    try:
+        doc.move_object(rid, 1, 'exit', doc.door_end(a)['row'], 2, 2, 3)
+        refused = ''
+    except ValueError as ex:
+        refused = str(ex)
+    ok("object move: a tile that already holds a door is refused", 'already holds' in refused,
+       refused)
+    doc.add_npc(r, 0, 0, 2, 2, 0x39)
+    e = doc.npc_entries(r, 0, 0)[-1]
+    e['actor'] = 'Helper'
+    r['cutscenes'] = (r.get('cutscenes') or []) + [{
+        'id': 'om_scene', 'name': 'Om scene', 'screen': 0, 'trigger': {'on': 'entry'},
+        'steps': [{'walk': {'actor': 'Helper', 'to': [3, 3]}}]}]
+    w1, new = doc.copy_object(rid, 'npc', e, 0, 6, 6)
+    ok("object move: a copy on the same screen gets a free name",
+       new['actor'] == 'Helper 2' and any('Helper 2' in x for x in w1), (new, w1))
+    w2 = doc.move_object(rid, 0, 'npc', e, 1, 1, 1)
+    on1 = [x.get('actor') for n in range(len(doc.states(r, 1))) for x in doc.npc_entries(r, 1, n)]
+    ok("object move: an NPC moved to a 2-state screen stands in both; the scene using it "
+       "is named", on1.count('Helper') == len(doc.states(r, 1))
+       and any("'Om scene'" in x for x in w2)
+       and 'Helper' not in [x.get('actor') for x in doc.npc_entries(r, 0, 0)], (on1, w2))
+    order = [x.get('actor') for x in doc.npc_entries(r, 0, 0)]
+    doc.move_object(rid, 0, 'npc', new, 0, 7, 7)
+    ok("object move: on its own screen it moves in place (the NPC order stays)",
+       [x.get('actor') for x in doc.npc_entries(r, 0, 0)] == order
+       and (new['actor'], 7, 7) in [(x.get('actor'), x.get('x'), x.get('y'))
+                                    for x in doc.npc_entries(r, 0, 0)], order)
+    print("OK: object move — doors keep their link, copies, names, refusals, every state")
+
+
 def main():
     # 1. determinism + example compiles clean
     out1, prj, warns = compile_data(base())
@@ -14676,6 +14740,7 @@ def main():
     test_s176('--rom' in sys.argv)
     test_s177('--rom' in sys.argv)
     test_offscreen_walk()
+    test_object_move()
 
     if '--rom' in sys.argv:
         from editor2.core import builder as B

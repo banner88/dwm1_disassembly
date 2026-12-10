@@ -11,6 +11,7 @@ Room model (user decision S94 — fork, don't fiddle):
 Every edit goes through rooms/commands.py so ⌘Z always works.
 """
 
+import copy
 import os
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -580,6 +581,10 @@ class RoomsTab(QWidget):
         self.canvas.hoverInfo.connect(self._hover)
         self.canvas.brushPicked.connect(self._brush_picked)
         self.canvas.markerSelected.connect(self._marker_selected)
+        self.canvas.objectMenuRequested.connect(self._object_menu)
+        self.canvas.objectClipRequested.connect(self._object_clip)
+        self.canvas.objectPasteRequested.connect(self._object_paste)
+        self._obj_clip = None          # {'mode': 'cut'|'copy', 'room_id', 'key', 'kind', 'entry', 'label'}
         self.canvas.markerMoveRequested.connect(self._move_marker)
         self.canvas.cellSelected.connect(self._cell_selected)
         self.canvas.walkFlipRequested.connect(self._flip_walk)
@@ -3139,6 +3144,125 @@ class RoomsTab(QWidget):
             elif sel['kind'] in ('exit', 'stairs', 'portal') and ref and ref[0] == 'exit':
                 self._show_exit_panel(ref[1], ref[2])
 
+    # ------------------------------------------- objects: move to screen / cut / copy / paste
+    @staticmethod
+    def _object_of(ref):
+        """(kind 'npc' | 'exit', entry) of a canvas marker ref, or None."""
+        if not ref or ref[0] not in ('npc', 'exit') or not isinstance(ref[2], dict):
+            return None
+        return ref[0], ref[2]
+
+    @staticmethod
+    def _screen_label(k):
+        return f'screen {k}  (col {k % 4}, row {k // 4})'
+
+    def _object_menu(self, ref, cell, gpos):
+        room = self.current_room()
+        if room is None:
+            return
+        m = QMenu(self)
+        obj = self._object_of(ref)
+        if obj is not None:
+            sub = m.addMenu('Move to screen ▸')
+            for k in self.s.doc.screen_keys(room):
+                if k != self.key:
+                    sub.addAction(self._screen_label(k),
+                                  lambda _c=False, k=k: self._object_move(ref, k))
+            m.addAction('Cut  (⌘X)', lambda: self._object_clip('cut', ref))
+            m.addAction('Copy  (⌘C)', lambda: self._object_clip('copy', ref))
+        a = m.addAction(f'Paste here {tuple(cell)}  (⌘V)', lambda: self._object_paste(cell))
+        a.setEnabled(bool(self._obj_clip) and self._obj_clip['room_id'] == self.room_id)
+        m.addSeparator()
+        m.addAction('Eyedrop this tile', lambda: self.canvas._pick(cell))
+        m.exec(gpos)
+
+    def _object_done(self, kind, to_key, x, y, warnings, verb):
+        """Show screen to_key with the object at (x, y) selected; say what happened."""
+        if self.key != int(to_key):
+            self.select_screen(to_key)
+        else:
+            self._show()
+        room = self.current_room()
+        if kind == 'exit':
+            self._select_exit_at((x, y))
+        else:
+            for i, e in enumerate(self.s.doc.npc_entries(room, self.key, self.state_idx)):
+                if self.s.doc.object_pos(room, 'npc', e) == (int(x), int(y)):
+                    self._after_npc_edit(i)
+                    break
+        txt = f'{verb} — screen {to_key} ({x},{y}), in every room state there.'
+        if warnings:
+            txt += '  ⚠ ' + ' · '.join(warnings)
+        self.status_line.setText(txt)
+
+    def _object_move(self, ref, to_key, x=None, y=None, src_key=None):
+        """Move the object (every state of its screen) to screen to_key (every state)."""
+        obj = self._object_of(ref)
+        if obj is None or self.current_room() is None:
+            return
+        kind, entry = obj
+        entry = copy.deepcopy(entry)
+        rid, key = self.room_id, self.key if src_key is None else int(src_key)
+        ox, oy = self.s.doc.object_pos(self.current_room(), kind, entry)
+        x = ox if x is None else int(x)
+        y = oy if y is None else int(y)
+        label = self.s.doc.object_label(kind, entry)
+        if kind == 'exit' and int(to_key) != key:
+            dead = self._dead_edge((x, y), 'door' if entry.get('door') else 'exit', key=int(to_key))
+            if dead:
+                QMessageBox.warning(self, 'Cannot move it there', dead)
+                return
+        cmd = self._door_op(f'Move {label} to screen {to_key} ({x},{y})',
+                            lambda doc: doc.move_object(rid, key, kind, entry, to_key, x, y))
+        if cmd is not None:
+            self._object_done(kind, to_key, x, y, cmd.result or [], f'Moved {label}')
+
+    def _object_clip(self, mode, ref):
+        obj = self._object_of(ref)
+        if obj is None:
+            return
+        kind, entry = obj
+        label = self.s.doc.object_label(kind, entry)
+        self._obj_clip = {'mode': mode, 'room_id': self.room_id, 'key': self.key, 'kind': kind,
+                          'entry': copy.deepcopy(entry), 'label': label}
+        self.canvas.paste_ready = True
+        self.status_line.setText(f"{'Cut' if mode == 'cut' else 'Copied'} {label} — pick a "
+                                 'screen, point at a tile and press ⌘V (or right-click → Paste '
+                                 'here).')
+
+    def _object_paste(self, cell):
+        clip = self._obj_clip
+        if not clip:
+            return
+        if self.current_room() is None or clip['room_id'] != self.room_id:
+            self.status_line.setText('Paste works inside the room the object came from — open '
+                                     'that room again.')
+            return
+        if cell is None:
+            self.status_line.setText('Point at the tile to paste on, then press ⌘V.')
+            return
+        x, y = int(cell[0]), int(cell[1])
+        kind, entry, rid, to_key = clip['kind'], clip['entry'], self.room_id, self.key
+        if kind == 'exit' and (to_key != clip['key'] or clip['mode'] == 'copy'):
+            dead = self._dead_edge((x, y), 'door' if entry.get('door') else 'exit', key=to_key)
+            if dead:
+                QMessageBox.warning(self, 'Cannot put it there', dead)
+                return
+        if clip['mode'] == 'cut':
+            src = clip['key']
+            cmd = self._door_op(f"Move {clip['label']} to screen {to_key} ({x},{y})",
+                                lambda doc: doc.move_object(rid, src, kind, entry, to_key, x, y))
+            if cmd is not None:
+                self._obj_clip = None
+                self.canvas.paste_ready = False
+                self._object_done(kind, to_key, x, y, cmd.result or [], f"Moved {clip['label']}")
+            return
+        cmd = self._door_op(f"Copy {clip['label']} to screen {to_key} ({x},{y})",
+                            lambda doc: doc.copy_object(rid, kind, entry, to_key, x, y))
+        if cmd is not None:
+            self._object_done(kind, to_key, x, y, (cmd.result or ([], None))[0],
+                              f"Copied {clip['label']}")
+
     def _show_object(self, panel):
         for p in (self.npc_panel, self.door_panel, self.tele_panel, self.spot_panel,
                   self.statue_panel, self.hint_panel, self.jump_panel):
@@ -3261,18 +3385,19 @@ class RoomsTab(QWidget):
             return
         fn(cell)
 
-    def _dead_edge(self, cell, what='door'):
+    def _dead_edge(self, cell, what='door', key=None):
         """S98 r2 (user: "I walk onto door but nothing happens"): an exit on
         a screen edge that borders another screen of the room NEVER fires —
         pushing into that edge scrolls (PyBoy S98). Returns the message, or
         None when the cell is fine."""
         room = self.current_room()
-        c = self.s.doc.edge_conflict(room, self.key, *cell) if room else None
+        key = self.key if key is None else int(key)
+        c = self.s.doc.edge_conflict(room, key, *cell) if room else None
         if not c or c[0] == 'bottom':
             return None
         x, y = cell
         inward = {'left': (x + 1, y), 'right': (x - 1, y), 'top': (x, y + 1)}[c[0]]
-        return (f'Cell ({x},{y}) is on the {c[0]} edge of screen {self.key}, and screen {c[1]} '
+        return (f'Cell ({x},{y}) is on the {c[0]} edge of screen {key}, and screen {c[1]} '
                 f'lies beyond it: walking into that edge SCROLLS to screen {c[1]}, so a {what} '
                 f'there can never fire (the game checks edge exits only where the room ends). '
                 f'Put the {what} one cell in, e.g. ({inward[0]},{inward[1]}).')

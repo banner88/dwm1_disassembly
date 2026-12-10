@@ -31,6 +31,7 @@ import os
 from editor2.core import layouts as L
 from editor2.core import page2 as P2
 from editor2.core.doors import DoorsMixin
+from editor2.core.object_move import ObjectMoveMixin
 from editor2.core.talk import TalkMixin
 from editor2.core.animate import AnimateMixin
 from editor2.core.tileanim_doc import TileAnimMixin
@@ -243,7 +244,7 @@ class ThresholdShiftNeeded(RuntimeError):
     The GUI asks the author (user: "make that an option") and retries with
     shift_ok=True."""
 
-class Document(DoorsMixin, TalkMixin, AnimateMixin, TileAnimMixin, GatesMixin,
+class Document(DoorsMixin, ObjectMoveMixin, TalkMixin, AnimateMixin, TileAnimMixin, GatesMixin,
                ConversationMixin, EnemiesMixin, FamiliesMixin, MonstersMixin,
                ArenaMixin, SkillsMixin, AnimsMixin, BreedingMixin, EncountersMixin,
                MusicMixin, ShopsMixin, MillyMixin, WorldsMixin, HubMixin, ServicesMixin,

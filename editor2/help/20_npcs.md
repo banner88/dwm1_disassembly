@@ -26,6 +26,13 @@ Select an NPC to edit it in the *Object* section: sprite, facing, behaviour
 (stand / walk / spin …), hidden, which script it runs, and which states it
 is present in. Drag it on the canvas to move it.
 
+**Moving to another screen / copying** (doors, exits, spots and jumps too): right-click
+it → **Move to screen ▸**, or **⌘X** (cut) / **⌘C** (copy), pick a screen of the same
+room, point at a tile and **⌘V** (also right-click → **Paste here**). It goes into
+every room state of that screen; untick the states it should not be in. A copy whose
+name is taken on that screen gets a number ("Warubou 2"). The status line names any
+scene that used it on its old screen. **⌘Z** undoes it.
+
 **name** (S124 r3): **Name…** gives the NPC your own name ("King — after class
 B"), shown as a tag over it on the canvas, in the Progression & Flags tab and in
 the cutscene storyboards. It works on the original game's rooms too (they are

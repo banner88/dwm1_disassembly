@@ -435,6 +435,10 @@ class RoomCanvas(QGraphicsView):
     hoverInfo = Signal(str)
     brushPicked = Signal(object)              # metatile dict
     markerSelected = Signal(object)           # dict or None
+    # moving / copying objects between screens (Select tool)
+    objectMenuRequested = Signal(object, object, object)   # marker ref or None, cell, global pos
+    objectClipRequested = Signal(str, object)              # 'cut' | 'copy', marker ref
+    objectPasteRequested = Signal(object)                  # cell
     cellSelected = Signal(object)             # (cx, cy) or None
     walkFlipRequested = Signal(int, int)      # cx, cy
     zoomChanged = Signal(float)
@@ -1598,6 +1602,19 @@ class RoomCanvas(QGraphicsView):
             return
         cell = self._cell_at(ev.position().toPoint())
         if ev.button() == Qt.RightButton:
+            if self.tool == 'select' and cell is not None and self.room is not None \
+                    and not self.is_vanilla():
+                # an object's menu (move to screen / cut / copy / paste / eyedrop)
+                m = self._marker_at(cell)
+                ref = m[5] if m and m[5] and m[5][0] in ('npc', 'exit') else None
+                if ref is not None or getattr(self, 'paste_ready', False):
+                    if ref is not None:
+                        self.selected_marker, self.selected_cell = ref, cell
+                        self.viewport().update()
+                        self.markerSelected.emit({'kind': m[0], 'x': m[1], 'y': m[2],
+                                                  'sprite': m[3], 'label': m[4], 'ref': ref})
+                    self.objectMenuRequested.emit(ref, cell, ev.globalPosition().toPoint())
+                    return
             if self.tool == 'stamp':                    # S174: the stamp's menu
                 i = self._stamp_at(cell)
                 if i is not None:
@@ -1834,6 +1851,19 @@ class RoomCanvas(QGraphicsView):
                 return
             if ev.matches(QKeySequence.Paste):
                 self.stampPasteRequested.emit(self._hover or self.selected_cell or (4, 3))
+                return
+        if self.tool == 'select' and self.room is not None and not self.is_vanilla():
+            from PySide6.QtGui import QKeySequence
+            ref = self.selected_marker
+            obj = ref if ref and ref[0] in ('npc', 'exit') else None
+            if ev.matches(QKeySequence.Cut) and obj is not None:
+                self.objectClipRequested.emit('cut', obj)
+                return
+            if ev.matches(QKeySequence.Copy) and obj is not None:
+                self.objectClipRequested.emit('copy', obj)
+                return
+            if ev.matches(QKeySequence.Paste):
+                self.objectPasteRequested.emit(self._hover or self.selected_cell)
                 return
         if k == Qt.Key_Space:
             self._space = True
