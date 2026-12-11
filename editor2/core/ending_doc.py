@@ -41,7 +41,7 @@ class EndingMixin:
         if keep_song:
             song = (self.custom.get('title') or {}).get('song')
         if song not in (None, ''):
-            t['song'] = song
+            t['song'] = self.song_value(song)
         if t:
             self.custom['title'] = t
         else:
@@ -90,9 +90,9 @@ class EndingMixin:
         if seconds is not None and int(seconds) != EN.SECONDS:
             c['seconds'] = int(seconds)
         if song not in (None, ''):
-            c['song'] = song
+            c['song'] = self.song_value(song)
         if continue_song not in (None, ''):
-            c['continue_song'] = continue_song
+            c['continue_song'] = self.song_value(continue_song)
         if pages is not None:
             # the pages hold every credits text from now on (the dialog shows the
             # gamedata.text edits in them): the game's pages put back = no edits

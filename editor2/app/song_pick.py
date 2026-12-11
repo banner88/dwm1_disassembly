@@ -92,6 +92,11 @@ def groups(doc):
         if s.get('kind') != 'music':
             continue
         n = int(s['id_int'])
+        copy = doc.game_song_copy(n) if hasattr(doc, 'game_song_copy') else None
+        if copy:
+            game.append((game_song_label(doc, s) + '  (in your songs)', copy,
+                         ('song', copy)))
+            continue
         game.append((game_song_label(doc, s), f'0x{n:02X}',
                      ('game', n, s.get('starts_as', 'bgm'))))
     if game:
@@ -100,12 +105,10 @@ def groups(doc):
 
 
 def resolve_value(doc, value):
-    """Inside an undo op: 'lib:<id>' -> a project song id (added when missing)."""
-    if isinstance(value, str) and value.startswith(LIB):
-        lid = value[len(LIB):]
-        have = _in_project(doc).get(lid)
-        return have or doc.add_library_song(lid)
-    return value
+    """Inside an undo op: 'lib:<id>' -> a project song id (added when missing); the
+    game's $9F (its id sits in your songs' range) -> a project song copying it
+    (doc.song_value)."""
+    return doc.song_value(value)
 
 
 class SongPicker(QWidget):

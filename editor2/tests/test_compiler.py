@@ -13873,6 +13873,70 @@ def test_push_exits():
     print("OK: push exits — rows, y=7 only, `$FC`, the bottom row of screens")
 
 
+def test_game_song_copy():
+    """The game's song $9F sits in the project songs' id range ($9E-$FC), so in the
+    built game the raw id plays the project's songs (silence when none has it). Picking
+    it copies it in as a project song (source {'game': '0x9F'}, decoded from the original
+    ROM) — the same sound as the game's; a raw id of that range no song has is a build
+    error."""
+    import shutil
+    from editor2.core.document import Document
+    from editor2.core.project import Project
+    from editor2.core import music as MUS
+    tmp = '/tmp/_t_game_song'
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(os.path.dirname(EXAMPLE), tmp, ignore=shutil.ignore_patterns('build'))
+    doc = Document(os.path.join(tmp, 'project.json'))
+    r = next(x for x in doc.custom['rooms'] if not x.get('placeholder'))
+    mid = int(str(r['mapID']), 0)
+    ok("game song copy: only $9F of the game's songs sits in $9E-$FC (3 channels)",
+       MUS.game_songs_in_range() == {0x9F: 3}, MUS.game_songs_in_range())
+    r['music'] = '0x9F'
+    doc.save()
+    try:
+        MUS.plan(Project.load(tmp))
+        msg = ''
+    except MUS.MusicError as ex:
+        msg = str(ex)
+    ok("game song copy: a room on the raw $9F is a build error naming the room",
+       "the game's song $9F" in msg and (r.get('name') or r['id']) in msg, msg)
+    n0 = len(doc.project_songs())
+    doc.set_room_music_id(mid, 0x9F)
+    sid = doc.room(r['id']).get('music')
+    song = doc.project_song(sid)
+    ok("game song copy: picking $9F adds a project song copying it and assigns that",
+       song is not None and song['source'] == {'game': '0x9F'} and
+       len(doc.project_songs()) == n0 + 1, (sid, song))
+    doc.set_room_battle_music(mid, '0x9F')
+    ok("game song copy: picking it again reuses the copy",
+       len(doc.project_songs()) == n0 + 1 and doc.room_battle_music(mid) == sid,
+       doc.room_battle_music(mid))
+    doc.save()
+    P = MUS.plan(Project.load(tmp))
+    ok("game song copy: the copy gets an id of its own and its 3 channels",
+       sid in P.song_ids and any(x['id'] == sid and len(x['channels']) == 3 for x in P.songs),
+       P.song_ids.get(sid))
+    r2 = doc.room(r['id'])
+    r2['music'] = '0xA5'
+    doc.save()
+    try:
+        MUS.plan(Project.load(tmp))
+        msg = ''
+    except MUS.MusicError as ex:
+        msg = str(ex)
+    ok("game song copy: a raw id of $9E-$FC no song has is a build error",
+       'no song of yours has it' in msg, msg)
+    if os.path.exists(ROM):
+        import numpy as np
+        from editor2.core import music_preview as MP
+        rom = open(ROM, 'rb').read()
+        a = MP.Renderer.vanilla(rom, 0x9F).render(seconds=30)
+        b = MP.Renderer.song(rom, MUS.game_song_channels(0x9F)).render(seconds=30)
+        ok("game song copy: the copy plays sample-for-sample the game's $9F (30 s)",
+           a.shape == b.shape and np.array_equal(a, b), (a.shape, b.shape))
+    print("OK: game song $9F — copied into the project's songs, raw ids checked")
+
+
 def main():
     # 1. determinism + example compiles clean
     out1, prj, warns = compile_data(base())
@@ -14796,6 +14860,7 @@ def main():
     test_offscreen_walk()
     test_object_move()
     test_push_exits()
+    test_game_song_copy()
 
     if '--rom' in sys.argv:
         from editor2.core import builder as B

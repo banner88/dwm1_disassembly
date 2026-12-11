@@ -1086,6 +1086,7 @@ class GatesMixin:
     def set_room_music(self, room, value):
         """None = no assignment (inside a gate dive: the gate's music keeps
         playing — measured S100; outside: the vanilla derivation)."""
+        value = self.song_value(value)
         if value in (None, ''):
             room.pop('music', None)
         else:

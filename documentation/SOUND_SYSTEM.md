@@ -494,6 +494,19 @@ save): room songs, cutscene songs, a battle song and a song after CONTINUE start
 banks ($74 / $75 / $81 / $82) — 116 checks, 0 failed; negative control (SongStart's bank
 store removed): every song outside bank $74 fails (46 checks), every bank $74 song passes.
 
+**The game's song $9F (built and user-confirmed in a test ROM).** The vanilla master table's
+last row ($37+ → $1E) reaches past $9D: records $9E-$A1 sit in bank $1E (song_codec's
+"orphan records"), and **$9F** starts a real 3-channel BGM (ids $9F/$A0/$A1: slots
+$34/$4E/$68, streams $1E:$5C54 / $5F53 / $62C6) that no room plays (`extracted/sound_catalog.json`
+lists it as music, sound test BGM). Row 4 sends $9E-$FC to the project songs, so in a built
+ROM a raw $9F plays the project song with that id, or silence when none has it — the preview
+(original ROM) plays the game's song. Measured on the user's project, the room set to raw $9F:
+0 of 300 frames with sound (PyBoy, sound emulated); with the song copied in, sound on 300 of
+300 and slots $34/$4E/$68 on `SongCh_<id>_0..2` in bank $74. The editor copies such a song in
+as a project song: `source {"game": "0x9F"}` (`music.game_song_channels`: each channel's
+stream decoded over its whole extent from `data/DWM-original.gbc`, `song_codec.decode_dwm1`);
+the copy renders sample-for-sample the game's $9F (`test_compiler.test_game_song_copy`, 30 s).
+
 ## 12. A screen's own song (S175, ROADMAP P3.3o — built S175, NOT yet user-tested)
 
 User: "is it possible to have different pieces of music playing on different screens of a

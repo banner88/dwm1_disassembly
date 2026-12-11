@@ -142,6 +142,46 @@ class MusicMixin:
         self.touch()
         return sid
 
+    def game_song_copy(self, n):
+        """The project song copying game song `n` ({'game': '0xNN'}), or None."""
+        for s in self.project_songs():
+            src = s.get('source') or {}
+            if isinstance(src, dict) and 'game' in src and parse_value(src['game']) == n:
+                return s['id']
+        return None
+
+    def add_game_song(self, n):
+        """A game song whose id sits in the project range ($9F) -> a project song
+        copying it (music.game_song_channels); an existing copy is reused."""
+        have = self.game_song_copy(n)
+        if have:
+            return have
+        if n not in M.game_songs_in_range(REPO):
+            raise KeyError(n)
+        key = f'${n:02X}'
+        nm = self.song_name(key) or self.song_name(f'0x{n:02X}') or f'Game song {key}'
+        sid = self.unique_song_id(nm)
+        m = self._music_mut()
+        m.setdefault('songs', []).append({'id': sid, 'source': {'game': f'0x{n:02X}'},
+                                          'first_id': 'auto', 'name': nm})
+        self.touch()
+        return sid
+
+    def song_value(self, v):
+        """Inside an undo op: a picked song value -> what to store. A game song id in
+        the project range ($9F) is copied in as a project song (that id plays the
+        project's songs in the built game); 'lib:<id>' adds a library song."""
+        if isinstance(v, str) and v.startswith('lib:'):
+            lid = v[4:]
+            for s in self.project_songs():
+                if (s.get('source') or {}).get('library') == lid:
+                    return s['id']
+            return self.add_library_song(lid)
+        n = parse_value(v)
+        if isinstance(n, int) and n >= M.FIRST_ID and n in M.game_songs_in_range(REPO):
+            return self.add_game_song(n)
+        return v
+
     def midi_asset(self, sid):
         return f'assets/music/{sid}.json'
 
@@ -253,7 +293,7 @@ class MusicMixin:
         return None
 
     def set_room_music_id(self, mid, value):
-        value = value_key(value)
+        value = value_key(self.song_value(value))
         for r in self.custom.get('rooms', []):
             if not r.get('placeholder') and int(str(r['mapID']), 0) == mid:
                 if value is None:
@@ -287,7 +327,7 @@ class MusicMixin:
         for k, v in (('floors', floors), ('battles', battles)):
             if v == 'keep':
                 continue
-            v = value_key(v)
+            v = value_key(self.song_value(v))
             if v is None:
                 g.pop(k, None)
             else:
@@ -306,7 +346,7 @@ class MusicMixin:
         assert kind in ('normal', 'boss', 'arena', 'starry')
         m = self._music_mut()
         b = m.setdefault('battle', {})
-        v = value_key(value)
+        v = value_key(self.song_value(value))
         if v is None:
             b.pop(kind, None)
         else:
@@ -321,6 +361,7 @@ class MusicMixin:
         return None
 
     def set_room_battle_music(self, mid, value):
+        value = self.song_value(value)
         m = self._music_mut()
         rooms = m.setdefault('battle', {}).setdefault('rooms', {})
         for k in [k for k in rooms if int(str(k).replace('$', '0x'), 0) == mid]:
@@ -336,6 +377,7 @@ class MusicMixin:
         return {int(k): parse_value(v) for k, v in f.items()}
 
     def set_fight_music(self, eid, value):
+        value = self.song_value(value)
         m = self._music_mut()
         f = m.setdefault('battle', {}).setdefault('fights', {})
         f.pop(str(eid), None)

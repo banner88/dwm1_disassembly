@@ -456,7 +456,10 @@ neighbor's first channel as its own third); channels outside the trio drop
 with a warning (SOUND_SYSTEM §8; InitBGM channel-count extension = ROADMAP
 box). `room_defaults` values: song id → its `first_id`; raw number = used
 verbatim (vanilla music assignment); id 0 = the no-assignment sentinel and
-is rejected.
+is rejected. A raw value in $9E-$FC that no song has is an ERROR (it played
+silence), and so is the game's song **$9F** (its id is in the project range: SOUND_SYSTEM §11)
+— the editor's song setters (`music_doc.song_value`) copy it in as a song with
+`"source": {"game": "0x9F"}` (channels decoded from `data/DWM-original.gbc` at build).
 
 **S116 (ROADMAP P3.13b) — the schema grew and the trio rule is gone** (owning
 module `editor2/core/music.py` `plan()`; engine: SOUND_SYSTEM §2 / §10):

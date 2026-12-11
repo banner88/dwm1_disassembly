@@ -283,7 +283,7 @@ class StoryMixin:
         for ru in rules or []:
             if not ru.get('song'):
                 raise ValueError('a music rule needs a song')
-            out.append({'when': _terms_ok(ru.get('when')), 'song': ru['song']})
+            out.append({'when': _terms_ok(ru.get('when')), 'song': self.song_value(ru['song'])})
         if out:
             room['music_rules'] = out
         else:
@@ -299,7 +299,7 @@ class StoryMixin:
         for ru in rules or []:
             if not ru.get('song'):
                 raise ValueError('a music rule needs a song')
-            out.append({'when': _terms_ok(ru.get('when')), 'song': ru['song']})
+            out.append({'when': _terms_ok(ru.get('when')), 'song': self.song_value(ru['song'])})
         m = self.custom.setdefault('music', {})
         gates = m.setdefault('gates', {})
         g = gates.setdefault(str(gid), {})

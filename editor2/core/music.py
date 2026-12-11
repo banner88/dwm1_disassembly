@@ -155,11 +155,58 @@ def load_libraries(repo, rels):
     return lib_index
 
 
+def game_songs_in_range(repo=None):
+    """{id: channels} of the game's songs whose sound ids sit in the project range
+    ($9E-$FC): only $9F (a 3-channel BGM no room plays). The patched master
+    table sends these ids to the project songs, so the editor copies such a song
+    in as a project song (source {'game': '0x9F'}) instead."""
+    p = os.path.join(repo or _OWN_REPO, 'extracted', 'sound_catalog.json')
+    out = {}
+    for s in json.load(open(p))['sounds']:
+        n = int(s['id_int'])
+        if n >= FIRST_ID and s.get('kind') != 'effect':
+            out[n] = int(s['channels'])
+    return out
+
+
+_GAME_SPEC = {}
+
+
+def game_song_channels(n, repo=None):
+    """A game song's channels decoded from data/DWM-original.gbc: one per sound id
+    n .. n+channels-1 (the ids InitBGM starts), each stream decoded over its whole
+    extent in its bank (song_codec.decode_dwm1; loop targets are pair indices
+    from the stream start, so the streams move anywhere)."""
+    repo = repo or _OWN_REPO
+    rom = os.path.join(repo, 'data', 'DWM-original.gbc')
+    if not os.path.exists(rom):
+        rom = os.path.join(_OWN_REPO, 'data', 'DWM-original.gbc')
+    if not os.path.exists(rom):
+        raise MusicError(f"game song ${n:02X}: needs data/DWM-original.gbc")
+    count = game_songs_in_range(repo).get(n)
+    if count is None:
+        raise MusicError(f"${n:02X} is not one of the game's songs in $9E-$FC")
+    sc = song_codec(repo)
+    if rom not in _GAME_SPEC:
+        r = sc.RomReader(rom)
+        _GAME_SPEC[rom] = (r, sc.master_rows(r), sc.decode_dwm1(r))
+    r, rows, spec = _GAME_SPEC[rom]
+    out = []
+    for k in range(count):
+        rec = sc.id_record(r, rows, n + k)
+        st = spec['banks'][f"{rec['bank']:02X}"]['streams'][f"{rec['seq']:04X}"]
+        out.append({"slot": rec['slot'], "hw": rec['hw'],
+                    "header": list(st['header']), "tokens": st['tokens']})
+    return out
+
+
 def song_channels(song, lib_index, project_root):
     """A project song's channels [{slot, hw, header, tokens}] from its source."""
     src = song.get('source') or {}
     sid = song.get('id')
-    if 'library' in src:
+    if 'game' in src:
+        chans = game_song_channels(F.val(src['game']), _repo_root(project_root))
+    elif 'library' in src:
         if src['library'] not in lib_index:
             raise MusicError(f"song {sid!r}: library ref {src['library']!r} not found "
                              "in music.libraries")
@@ -173,7 +220,7 @@ def song_channels(song, lib_index, project_root):
         data = json.load(open(path))
         chans = data['channels'] if 'channels' in data else data['songs'][0]['channels']
     else:
-        raise MusicError(f"song {sid!r}: source needs 'library', 'inline' or 'file'")
+        raise MusicError(f"song {sid!r}: source needs 'library', 'inline', 'file' or 'game'")
     out = []
     seen = set()
     for c in chans:
@@ -257,9 +304,14 @@ def _value(v, song_ids, used, ctx, warnings):
     n = F.val(v)
     if not 1 <= n <= LAST_ID:
         raise MusicError(f"{ctx}: sound id {F.hexb(n)} outside $01-$FC")
+    if n >= FIRST_ID and n in game_songs_in_range():
+        raise MusicError(f"{ctx}: the game's song ${n:02X} — its sound id is one of your "
+                         "songs' ids, so the built game plays one of your songs or nothing "
+                         "there. Pick it again on the Music tab: the editor copies it into "
+                         "your songs.")
     if n >= FIRST_ID and n not in used:
-        warnings.append(f"{ctx}: raw id ${n:02X} is in the project range but no song "
-                        "claims it")
+        raise MusicError(f"{ctx}: sound id ${n:02X} is one of your songs' ids ($9E-$FC) but "
+                         "no song of yours has it — the built game would play nothing")
     return n
 
 
@@ -382,7 +434,10 @@ def plan(prj):
         if v in (0, '0', '0x00', '$00'):
             raise MusicError(f"room_defaults {F.hexb(mid)}: id 0 is the no-assignment "
                              "sentinel — it cannot be assigned")
-        P.room_bgm[mid] = val(v, f"room_defaults {F.hexb(mid)}")
+        names = [r.get('name') or r.get('id') for r in prj.rooms
+                 if F.val(r['mapID']) == mid and r.get('music') is not None]
+        P.room_bgm[mid] = val(v, f"room {names[0]} ({F.hexb(mid)})" if names
+                              else f"room_defaults {F.hexb(mid)}")
 
     # ---- gates ------------------------------------------------------------
     for key, g in (music.get('gates') or {}).items():

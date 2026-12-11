@@ -853,11 +853,11 @@ class MusicTab(QWidget):
             self.rooms_t.setItem(i, 1, QTableWidgetItem(game))
             c = SongCombo(self, doc.room_music(mid))
             c.picked.connect(lambda v, m=mid, lb=label: self.push(
-                f'{lb}: song', lambda d: d.set_room_music_id(m, v)))
+                f'{lb}: song', lambda d: d.set_room_music_id(m, d.song_value(v))))
             self.rooms_t.setCellWidget(i, 2, c)
             b = SongCombo(self, doc.room_battle_music(mid), default_label='— not set —')
             b.picked.connect(lambda v, m=mid, lb=label: self.push(
-                f'{lb}: battle song', lambda d: d.set_room_battle_music(m, v)))
+                f'{lb}: battle song', lambda d: d.set_room_battle_music(m, d.song_value(v))))
             self.rooms_t.setCellWidget(i, 3, b)
             if rid:
                 n = len(doc.room_music_rules(doc.room(rid)))
@@ -880,11 +880,11 @@ class MusicTab(QWidget):
             fl, bt = doc.gate_music(gid)
             a = SongCombo(self, fl, default_label='— the gate theme —')
             a.picked.connect(lambda v, n=gid: self.push(
-                f'Gate {n} song', lambda d: d.set_gate_music(n, floors=v)))
+                f'Gate {n} song', lambda d: d.set_gate_music(n, floors=d.song_value(v))))
             self.gates_t.setCellWidget(i, 1, a)
             b = SongCombo(self, bt, default_label='— the battle theme —')
             b.picked.connect(lambda v, n=gid: self.push(
-                f'Gate {n} battle song', lambda d: d.set_gate_music(n, battles=v)))
+                f'Gate {n} battle song', lambda d: d.set_gate_music(n, battles=d.song_value(v))))
             self.gates_t.setCellWidget(i, 2, b)
             n = len(doc.gate_music_rules(gid))
             mb = QPushButton(f'Music by flag… ({n})' if n else 'Music by flag…')
@@ -922,7 +922,7 @@ class MusicTab(QWidget):
                             ('arena', 'arena battles'), ('starry', 'the Starry Night final')):
             c = SongCombo(self, bm[kind])
             c.picked.connect(lambda v, k=kind: self.push(
-                f'{k} battle song', lambda d: d.set_battle_music(k, v)))
+                f'{k} battle song', lambda d: d.set_battle_music(k, d.song_value(v))))
             self.battle_form.addRow(label, c)
         fights = doc.fight_music()
         self.fights_t.setRowCount(len(fights))
@@ -931,7 +931,7 @@ class MusicTab(QWidget):
             self.fights_t.setItem(i, 0, QTableWidgetItem(names.get(eid, f'EID {eid}')))
             c = SongCombo(self, v)
             c.picked.connect(lambda val, e=eid: self.push(
-                f'Fight {e} song', lambda d: d.set_fight_music(e, val)))
+                f'Fight {e} song', lambda d: d.set_fight_music(e, d.song_value(val))))
             self.fights_t.setCellWidget(i, 1, c)
             b = QPushButton('remove')
             b.clicked.connect(lambda _c=False, e=eid: self.push(
@@ -966,7 +966,7 @@ class MusicTab(QWidget):
         if not ok:
             return
         v = songs[sl.index(pick)][0]
-        self.push(f'Fight {eid} song', lambda d: d.set_fight_music(eid, v))
+        self.push(f'Fight {eid} song', lambda d: d.set_fight_music(eid, d.song_value(v)))
 
     def hideEvent(self, ev):
         self.player.stop()

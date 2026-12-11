@@ -54,6 +54,10 @@ The converted song is saved in your project (`assets/music/`).
 - A cutscene's **Music** step and the room / gate / battle settings name your
   song, never its number — the numbers can change when songs are added or
   removed, and the build finds the right one.
+- The game's song **$9F** (no room of the game plays it) has a number that is one
+  of YOUR songs' numbers, so picking it anywhere copies it into your songs (one
+  copy, reused). A room still set to the bare number stops the build with a
+  message: pick the song again on the Music tab.
 
 ## Rooms
 

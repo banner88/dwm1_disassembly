@@ -177,6 +177,7 @@ class ScreenMusicMixin:
 
     def set_screen_music(self, room, key, value):
         """value None = the room's song."""
+        value = self.song_value(value)
         scr = (room.get('screens') or {}).get(str(key))
         if scr is None:
             raise ValueError(f'no screen {key}')
