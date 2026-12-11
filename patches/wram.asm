@@ -729,7 +729,12 @@ wCustomY7Cmp:: db ;de74 — Entry 6 scan-loop y-skip compare value (S70v3).
          ; real trigger_y, so custom-room y=7 rows become walk-on exits).
          ; Boot-zeroed by the $1EE0 clear; $00 is harmless (y=0 rows are
          ; already skipped by the preceding `or a` check).
-    ds 6 ;de75-de7a — legacy pad remainder (step counters migrated to the
+wExitPushScan:: db ;de75 — $01 while bank $0B Entry 9 (the push into the room's
+         ; edge) has its exit list copied, $00 for Entry 6 (every step). Written
+         ; by bank $60 entry 15 PushExitResolve / entry 7 VanillaExitResolve
+         ; before EVERY scan; CopyExitListToBuffer leaves `$FC`-prefixed rows
+         ; (push-only exits) out of Entry 6's list. Boot-zeroed.
+    ds 5 ;de76-de7a — legacy pad remainder (step counters migrated to the
          ; $CD80 region, S65); keeps wRoomRecScratch pinned at $DE7B
 
 ; Custom-room dispatch scratch, populated by bank $71 via rst $10.

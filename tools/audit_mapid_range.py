@@ -149,7 +149,7 @@ V = {
     ("bank_017.asm", "FreeColor1Hook", 0): "CP_UNSIGNED",    # S96
     # ("bank_017.asm", "StateRulesHook17", 0) retired S137: the hook is gone (the render
     # reader, bank $60 entry 13, runs the state rules — CROSSBANK_ROOMS "S137 sites")
-    ("bank_060.asm", "VanillaExitResolve", 0): "CP_UNSIGNED",  # S70/S94b
+    ("bank_060.asm", "ExitResolveScan", 0): "CP_UNSIGNED",  # S70/S94b (entry 7, under ExitResolveScan since entry 15 shares it)
     ("bank_072.asm", "AnchorField14Tail", 0): "CP_UNSIGNED", # S73 (cp $30)
     ("bank_073.asm", "MenuOpenFreePal", 0): "CP_UNSIGNED",   # S96 r4
     ("bank_073.asm", "BoxAttrActive", 0): "CP_UNSIGNED",     # S97 r2

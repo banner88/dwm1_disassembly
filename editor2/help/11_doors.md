@@ -44,6 +44,13 @@ each other. A door that is not connected does nothing in the game.
   a new door, not connected yet. Either way it goes into every room state of that
   screen (untick the states it should not be in).
 
+**Push to exit (bottom row).** A door or exit on the bottom row of the screen fires
+when the player steps onto it. Tick **fires only when pressing into the edge** in its
+panel to make it work like the game's Castle door: walking onto it sideways or standing
+on it does nothing; a step down onto it or pressing down while on it leaves. Only on the
+room's bottom row of screens (elsewhere pressing down scrolls to the screen below, so the
+box is greyed out there). Top, left and right edge exits always work this way.
+
 **Screen edges.** A door on the edge of a screen that borders another screen
 of the same room never fires: walking into that edge scrolls to the next
 screen. The editor refuses to put one there, and a door dragged there is

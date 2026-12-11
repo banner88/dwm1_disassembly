@@ -23,7 +23,7 @@ from . import scriptgen as S
 # --pin-templates after a successful regression build; None = check skipped
 # with a warning.
 TEMPLATE_SIZE = {
-    0x60: 1859,  # addr(SkillScriptPtrTable)-$4000 = $4743 — S158 (ROADMAP E15, the breeding hints: TextOverride's wHintSay test -> bank $79 entry 12 HintSay, +17 B; measured from the S158 example game.sym). Prev 1842 = $4732 — S157 (ROADMAP E9: TextOverride's head tests wOneOnlySay -> bank $77 entry 22, +17 B; measured from the S157 example game.sym). Prev 1825 = $4721 — S150 (+ entry 14 TextOverride: the dw + 29 B — the S105 nickname redirect moved from ROM0 $00F0 + the forward to the text home bank; measured from the S150 example game.sym). Prev 1794 = $4702 — S140 (ARC CAP3a: + PlaceNum60 55 B (templates/place_number.asm, after the head) and the reader block's CopyExitListToBuffer link rows (+54 B); measured from the S140 example game.sym). Prev 1691 = addr(SkillScriptPtrTable)-$4000 = $469B — S137 (ARC CAP2c: + entry 13 PlaceFwdRender in the head (590 B) and CustomRenderCopy + entries 11-13 in the reader block (1,101 B); measured from the S137 example game.sym). Prev 1515 = $45EB — S136 (ARC CAP2b: the forwarding head 571 B = self-ID + 13 entries + PlaceOf / PlaceGo / the 8 forwarders + the globals, then bank $60's place reader block 944 B; measured from the S136 example game.sym). Prev 1306 = addr(CustomScriptMasterTable) $451A — S127 (CustomDrawTiles: op $24 $FFxx = a compiler command -> bank $77 entry 10, 13 B). Prev 1293 S123 r2 ($450D: + entry 12 CustomDescentFeel, 20 B). Prev 1273 S123 ($44F9 in the S123 example game.sym: + entry 11 NpcColourDraw, NpcColourRecord, the $A2 colour prefix — 203 B over S122's real $42E = 1070; the 678 below was never re-measured after S119's entries 9/10 + patch readers, so the pre-build check under-counted bank $60 by 392 B — DOC_AUDIT S123). Prev 678 S117 (558 + CustomReadInteract's vanilla VanillaNPCExtTable branch + CopyNPCListToBuffer with the $A0/$A1 condition prefixes; measured from the S117 game.sym). Prev 558 S105 reference game.sym (549 + CustomScriptRead's SKILL_SCRIPT_TYPE branch, 9 B). Prev 549 S101 reference game.sym (492 S97 + CustomMonsterCast + its call at the head of CustomStateRules). Prev: S97 reference game.sym (383 S94b -> 492 S97: entry-8 dw + CustomStateRules + the CustomReadStep call)
+    0x60: 1897,  # addr(SkillScriptPtrTable)-$4000 = $4769 — push-only exits: entry 15 PushExitResolve (+ the wExitPushScan write in VanillaExitResolve, 10 B) and CopyExitListToBuffer's `$FC` rows (28 B); measured from the example game.sym. Prev 1859 = $4743 — S158 (ROADMAP E15, the breeding hints: TextOverride's wHintSay test -> bank $79 entry 12 HintSay, +17 B; measured from the S158 example game.sym). Prev 1842 = $4732 — S157 (ROADMAP E9: TextOverride's head tests wOneOnlySay -> bank $77 entry 22, +17 B; measured from the S157 example game.sym). Prev 1825 = $4721 — S150 (+ entry 14 TextOverride: the dw + 29 B — the S105 nickname redirect moved from ROM0 $00F0 + the forward to the text home bank; measured from the S150 example game.sym). Prev 1794 = $4702 — S140 (ARC CAP3a: + PlaceNum60 55 B (templates/place_number.asm, after the head) and the reader block's CopyExitListToBuffer link rows (+54 B); measured from the S140 example game.sym). Prev 1691 = addr(SkillScriptPtrTable)-$4000 = $469B — S137 (ARC CAP2c: + entry 13 PlaceFwdRender in the head (590 B) and CustomRenderCopy + entries 11-13 in the reader block (1,101 B); measured from the S137 example game.sym). Prev 1515 = $45EB — S136 (ARC CAP2b: the forwarding head 571 B = self-ID + 13 entries + PlaceOf / PlaceGo / the 8 forwarders + the globals, then bank $60's place reader block 944 B; measured from the S136 example game.sym). Prev 1306 = addr(CustomScriptMasterTable) $451A — S127 (CustomDrawTiles: op $24 $FFxx = a compiler command -> bank $77 entry 10, 13 B). Prev 1293 S123 r2 ($450D: + entry 12 CustomDescentFeel, 20 B). Prev 1273 S123 ($44F9 in the S123 example game.sym: + entry 11 NpcColourDraw, NpcColourRecord, the $A2 colour prefix — 203 B over S122's real $42E = 1070; the 678 below was never re-measured after S119's entries 9/10 + patch readers, so the pre-build check under-counted bank $60 by 392 B — DOC_AUDIT S123). Prev 678 S117 (558 + CustomReadInteract's vanilla VanillaNPCExtTable branch + CopyNPCListToBuffer with the $A0/$A1 condition prefixes; measured from the S117 game.sym). Prev 558 S105 reference game.sym (549 + CustomScriptRead's SKILL_SCRIPT_TYPE branch, 9 B). Prev 549 S101 reference game.sym (492 S97 + CustomMonsterCast + its call at the head of CustomStateRules). Prev: S97 reference game.sym (383 S94b -> 492 S97: entry-8 dw + CustomStateRules + the CustomReadStep call)
                  # (283 S53 -> 348 S70 -> 358 S70v3 (+2x5B wCustomY7Cmp arming): entry-7 dw + VanillaExitResolve +
                  # factored CopyExitListToBuffer in the template head; 383 S94: VanillaExitResolve rows keyed
                  # by (mapID, screen) — `db mapID, screen` with $FF = any screen)
@@ -41,7 +41,7 @@ TEMPLATE_SIZE = {
 # word + the player block (templates/tileanim_player.asm) =
 # addr(TileAnimRoomTable_A<bank>) - $4000 (+ tileanim.ALIGN_PAD for the frames).
 ANIM_TEMPLATE_SIZE = 290   # S168: + 14 B (the page-2 destination bank, tileanim_player.asm). S139: 276 = 1 + 2 + the player $4022-$4132 of bank $6C (273 B) in the S139 example game.sym
-PLACE_TEMPLATE_SIZE = 1156   # S140: 1 + the reader block $427F-$4701 of bank $60 (1,155 B; CopyExitListToBuffer's `$FD <region>` link rows, +54). S137 1102: 1 + the reader block $424E-$469A of bank $60 (1,101 B; + CustomRenderCopy, entries 11-13). Prev 945 S136 (944 B)
+PLACE_TEMPLATE_SIZE = 1184   # 1 + the reader block $42CA-$4768 of bank $60 (1,183 B; CopyExitListToBuffer's `$FC` push-only rows, +28). Prev 1156 S140: 1 + the reader block $427F-$4701 of bank $60 (1,155 B; CopyExitListToBuffer's `$FD <region>` link rows, +54). S137 1102: 1 + the reader block $424E-$469A of bank $60 (1,101 B; + CustomRenderCopy, entries 11-13). Prev 945 S136 (944 B)
 BANK_SIZE = 0x4000
 
 
@@ -1114,6 +1114,25 @@ def _validate_state(prj, r, rid, i, v, st, n_states, errors, warnings):
                     f"{sb & 0x0F}, which that room "
                     "does not have — the player would land off-map (KEY_LESSONS S40)")
         ex, ey = F.val(e.get('x')), F.val(e.get('y'))
+        if e.get('push'):
+            # a push-only exit fires through bank $0B Entry 9, which runs only when a
+            # move is clamped at the ROOM's outer edge (bank $01's four clamp sites)
+            try:
+                rows_n = F.val((r.get('record') or {}).get('height_px', 128)) // 128
+            except Exception:                                # noqa: BLE001
+                rows_n = 1
+            if ey != 7:
+                errors.append(
+                    f"{tag}: exit ({ex},{ey}) is set to fire on a push, but only a "
+                    "bottom-row exit (y=7) can be (top / left / right edge exits already "
+                    "fire only on a push)")
+                continue
+            if i // 4 != rows_n - 1:
+                errors.append(
+                    f"{tag}: push exit ({ex},{ey}) is not on the room's bottom row of "
+                    f"screens (screen {i} is row {i // 4} of {rows_n}) — pressing down "
+                    "there scrolls instead, so it would never fire")
+                continue
         edge = _edge_neighbour(prj, r, i, ex, ey)
         if edge:
             side, nb = edge

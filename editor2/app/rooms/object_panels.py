@@ -32,6 +32,30 @@ def _lbl(text=''):
     return l
 
 
+class _PushRow(QCheckBox):
+    """A bottom-row exit: fires on walk-on (the custom-room default) or only when the
+    player presses into the room's edge (as the game's Castle door)."""
+    TEXT = 'fires only when pressing into the edge (like the game\'s Castle door)'
+
+    def __init__(self):
+        super().__init__(self.TEXT)
+        self.setToolTip('Off: stepping onto the cell fires the exit. On: standing on it does '
+                        'nothing — pressing into the room\'s bottom edge fires it, as the '
+                        'game\'s own doors at the bottom of a room do.')
+
+    def show_push(self, form, push):
+        """push = None (hide) or (checked, why_not): why_not = '' when it can be set."""
+        form.setRowVisible(self, push is not None)
+        if push is None:
+            return
+        on, why = push
+        self.blockSignals(True)
+        self.setChecked(bool(on))
+        self.blockSignals(False)
+        self.setEnabled(not why or bool(on))     # a wrong setting can still be turned off
+        self.setToolTip(why or self.toolTip())
+
+
 class _StatesRow(QWidget):
     toggled = Signal(int, bool)
 
@@ -78,6 +102,7 @@ class DoorPanel(QGroupBox):
     deleteRequested = Signal()
     reaimRequested = Signal()
     lockRequested = Signal()                # S129: shut until conditions hold
+    pushToggled = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__('Door', parent)
@@ -97,6 +122,9 @@ class DoorPanel(QGroupBox):
         self.states = _StatesRow()
         self.states.toggled.connect(self.statesToggled.emit)
         f.addRow('in states', self.states)
+        self.push = _PushRow()
+        self.push.toggled.connect(self.pushToggled.emit)
+        f.addRow('', self.push)
         self.btn_edit = QPushButton('Name / connect…  (double-click the door)')
         self.btn_edit.clicked.connect(self.editRequested.emit)
         f.addRow('', self.btn_edit)
@@ -131,8 +159,9 @@ class DoorPanel(QGroupBox):
         f.addRow(self.note)
         self._other = None
 
-    def show_door(self, doc, rend, me, other, presence, note=''):
+    def show_door(self, doc, rend, me, other, presence, note='', push=None):
         from editor2.app.rooms.door_dialog import arrival_text, end_place
+        self.push.show_push(self.form, push)
         self.setTitle(f"Door '{me['name']}'")
         self._other = other
         self.here.setText(end_place(doc, me) + ('' if me['kind'] == 'vanilla'
@@ -163,6 +192,7 @@ class TeleportPanel(QGroupBox):
     deleteRequested = Signal()
     goRequested = Signal(object)
     lockRequested = Signal()                # S129
+    pushToggled = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__('One-way exit / teleport', parent)
@@ -176,6 +206,9 @@ class TeleportPanel(QGroupBox):
         self.states = _StatesRow()
         self.states.toggled.connect(self.statesToggled.emit)
         f.addRow('in states', self.states)
+        self.push = _PushRow()
+        self.push.toggled.connect(self.pushToggled.emit)
+        f.addRow('', self.push)
         self.note = _lbl()
         self.note.setStyleSheet('color:#e0b040;')
         f.addRow(self.note)
@@ -194,8 +227,9 @@ class TeleportPanel(QGroupBox):
         f.addRow('', row)
         self._dest = None
 
-    def show_exit(self, doc, rend, row, presence, editable=True, note=''):
+    def show_exit(self, doc, rend, row, presence, editable=True, note='', push=None):
         from editor2.core import gates as G
+        self.push.show_push(self.form, push)
         if G.is_stairs_down(row):                  # S100 (P3.7b): gate rooms
             self.setTitle('Stairs down')
             self._dest = None

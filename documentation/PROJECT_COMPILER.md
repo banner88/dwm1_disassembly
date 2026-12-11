@@ -6213,6 +6213,16 @@ CustomExitCheck → head **358 B**, `TEMPLATE_SIZE[0x60]=358`, sha
 makes Entry 6's y=7 skip data-driven: $07 vanilla (original semantics), $FE
 custom (walk-on boundary exits). bank_071 unchanged (142 B).
 
+
+**Push-only exits re-pin** (built, NOT yet user-tested): bank_060_head.asm — entry 15
+`PushExitResolve` (+ `ExitResolveScan`: entry 7 writes `wExitPushScan` = 0, entry 15 = 1);
+place_readers.asm — CopyExitListToBuffer's `$FC` push-only rows (left out of Entry 6's list).
+`TEMPLATE_SIZE[0x60]` **1897** (was 1859), `PLACE_TEMPLATE_SIZE` **1184** (was 1156); sha256s
+in PINNED_SHA256; the example's regression md5 (patched) `28c9a7fd…` (test_compiler
+REFERENCE_MD5). Compiler: emitters `_exit_row` writes `$FC` before a custom room's row with
+`push: true`; validators refuse a push row off y=7 or off the room's bottom row of screens.
+`tools/audit_mapid_range.py`: entry 7's `cp CUSTOM_ROOM_START` now sits under
+`ExitResolveScan` (verdict key renamed).
 **S94b re-pin:** `VanillaExitResolve` keys rows by (mapID, screen) — head
 **383 B** (`TEMPLATE_SIZE[0x60]=383`; sha in PINNED_SHA256 re-pinned via
 `tools/build_project.py --project <p> --pin-templates`).

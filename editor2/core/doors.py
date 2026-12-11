@@ -777,6 +777,32 @@ class DoorsMixin:
         return (_v(e['x']), _v(e['y']), str(e.get('dest')), _v(e.get('screen_byte', 0)),
                 _v(e.get('spawn_x', 0)), _v(e.get('spawn_y', 0)), e.get('door'))
 
+    def set_exit_push(self, room, key, entry, on):
+        """A bottom-row exit fires only on a push into the room's edge (on=True,
+        as the game's Castle door) or on walk-on (False, the custom-room default
+        since S70v3). Every row of it: each state of the screen, a door's second
+        cell too. Returns the rows changed."""
+        key = int(key)
+        if _v(entry['y']) != 7:
+            raise ValueError('only a bottom-row exit (y=7) can be set to fire on a push — '
+                             'top / left / right edge exits already do')
+        did = entry.get('door')
+        sig = None if did else self.exit_signature(entry)
+        rows = []
+        for n in range(len(self.states(room, key))):
+            for e in self.exits_of(room, key, n):
+                if (did and (e.get('door') == did or e.get('twin_of') == did)) or \
+                        (sig and self.exit_signature(e) == sig):
+                    rows.append(e)
+        for e in rows:
+            if on:
+                e['push'] = True
+            else:
+                e.pop('push', None)
+        if rows:
+            self.touch()
+        return rows
+
     def exit_presence(self, room, key, state_idx, index):
         sig = self.exit_signature(self.exits_of(room, key, state_idx)[index])
         return [any(self.exit_signature(e) == sig for e in self.exits_of(room, key, n))

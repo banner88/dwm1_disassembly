@@ -230,6 +230,10 @@ def _exit_row(prj, src, e):
     if isinstance(dest_s, str) and dest_s.startswith('room:') and dest >= 0x6B:
         pre = prj.exit_prefix(src, dest)
         dest = F.mid_real(dest)
+    if e.get('push') and src is not None:
+        # a push-only exit (`$FC` first): CopyExitListToBuffer leaves it out of bank
+        # $0B Entry 6's every-step list, Entry 9 (the push into the room's edge) fires it
+        pre = [0xFC] + pre
     return pre, F.exit_entry(F.val(e['x']), F.val(e['y']), dest,
                              F.val(e.get('gate_flag', 0)),
                              F.val(e['screen_byte']),
@@ -239,6 +243,9 @@ def _exit_row(prj, src, e):
 def _exit_lines(prj, src, e, comment):
     pre, b = _exit_row(prj, src, e)
     out = []
+    if pre[:1] == [0xFC]:
+        out.append(F.db_line([0xFC], comment="push-only: fires on a push into the room's edge"))
+        pre = pre[1:]
     if pre:
         out.append(F.db_line(pre, comment=f"S140: the next row leads into region {pre[1]}"))
     out.append(F.db_line(b, comment=comment))

@@ -763,6 +763,12 @@ its key to the tool's verdict table, and record the reasoning here.
   $07 vanilla (skip, byte-identical semantics), $FE custom (y=7 rows fire
   on ARRIVAL). Entry 9 (push) still reads the same lists as fallback; its
   caller is movement-attempt-gated and never runs while standing.
+- **Push-only exits** (built, NOT yet user-tested): per row, a custom y=7 exit
+  can be push-only again — the `$FC` row prefix; bank $0B Entry 9 calls bank
+  $60 entry 15 PushExitResolve (`ld hl, $600f`, same size as the old `$6007`),
+  which sets `wExitPushScan` ($DE75) and keeps those rows in the copy; entry 7
+  clears it and Entry 6's list leaves them out (ROOM_DATA_FORMAT "Exit
+  Checker Block").
 - **Entrance authoring**: entry scripts run at INITIAL entry (bank $01
   $4C3E reverted to vanilla `ld a,[wMapID]`) — arm encounters etc. at
   entry; seed the counter with `write_ram2` (drain = 100/step).

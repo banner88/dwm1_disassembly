@@ -1052,7 +1052,9 @@ class RoomsTab(QWidget):
         dp.editRequested.connect(lambda: self._edit_door(getattr(self, '_sel_door', None)))
         dp.disconnectRequested.connect(self._door_disconnect)
         dp.lockRequested.connect(self._lock_exit)                              # S129
+        dp.pushToggled.connect(self._exit_push)
         tp = self.tele_panel
+        tp.pushToggled.connect(self._exit_push)
         tp.lockRequested.connect(self._lock_exit)                              # S129
         tp.statesToggled.connect(self._exit_states)
         tp.deleteRequested.connect(self._exit_delete)
@@ -3310,7 +3312,9 @@ class RoomsTab(QWidget):
                 note = (f'This {c[0]} edge scrolls into screen {c[1]} — the door never fires '
                         '(PyBoy S98). Drag it off the edge.')
         self._sel_door = did
-        self.door_panel.show_door(doc, self.s.renderer, me, doc.door_partner(did), pres, note)
+        push = self._push_info(me['row']) if me['kind'] == 'room' and room is not None else None
+        self.door_panel.show_door(doc, self.s.renderer, me, doc.door_partner(did), pres, note,
+                                  push)
         self.door_panel.btn_del.setEnabled(me['kind'] == 'room')
         self._show_object(self.door_panel)
 
@@ -3345,6 +3349,45 @@ class RoomsTab(QWidget):
                 and self._sel_npc is not None:
             self._npc_edit_talk()            # double-click = edit what it says / does
 
+    def _push_info(self, row):
+        """The exit panels' push box: None = hidden (not a bottom-row exit), else
+        (checked, why it cannot be set — '' when it can)."""
+        room = self.current_room()
+        if room is None or val(row.get('y', 0)) != 7:
+            return None
+        rec = room.get('record') or {}
+        try:
+            rows_n = val(rec.get('height_px', 128)) // 128
+        except Exception:                                # noqa: BLE001
+            rows_n = 1
+        why = '' if self.key // 4 == rows_n - 1 else (
+            f'Screen {self.key} is not on the room\'s bottom row of screens: pressing down here '
+            'scrolls to the screen below, so a push exit would never fire. Put it on a bottom '
+            'screen (as the game does).')
+        return bool(row.get('push')), why
+
+    def _exit_push(self, on):
+        """The selected exit (door or one-way): fire on a push / on walk-on."""
+        room = self.current_room()
+        idx = getattr(self, '_sel_exit', None)
+        if room is None or idx is None:
+            return
+        try:
+            row = copy.deepcopy(self.s.doc.exits_of(room, self.key, self.state_idx)[idx])
+        except IndexError:
+            return
+        rid, key = self.room_id, self.key
+        what = 'push into the edge' if on else 'walk-on'
+        cmd = self._door_op(f'Exit ({row["x"]},{row["y"]}) fires on {what}',
+                            lambda doc: doc.set_exit_push(doc.room(rid), key, row, on))
+        if cmd is not None:
+            self._show()
+            self._select_exit_at((val(row['x']), val(row['y'])))
+            self.status_line.setText(
+                f'Exit ({row["x"]},{row["y"]}) now fires ' +
+                ('only when the player presses into the bottom edge.' if on else
+                 'when the player steps onto it.'))
+
     def _show_exit_panel(self, index, row):
         room = self.current_room()
         if room is not None:
@@ -3355,7 +3398,10 @@ class RoomsTab(QWidget):
             if c and c[0] != 'bottom':
                 note = (f'This {c[0]} edge scrolls into screen {c[1]} — the exit never fires '
                         '(PyBoy S98).')
-            self.tele_panel.show_exit(self.s.doc, self.s.renderer, row, pres, True, note)
+            from editor2.core import gates as G
+            push = None if G.is_stairs_down(row) or G.is_gate_entrance(row) \
+                else self._push_info(row)
+            self.tele_panel.show_exit(self.s.doc, self.s.renderer, row, pres, True, note, push)
         else:
             self.tele_panel.show_exit(self.s.doc, self.s.renderer, row, None, False,
                                       'Vanilla door. Double-click it to connect it to one of '

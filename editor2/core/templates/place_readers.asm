@@ -313,7 +313,10 @@ CustomExitCheck{P}:
 ; room commit (bank $73 entry 0 RegionCommit) turns the link id back into the
 ; place and enters its region. Unprefixed rows stay in the current region, as
 ; before. Measured S133: nothing re-copies the list between the exit firing
-; and the commit. Keeps BC (saved), clobbers A / DE.
+; and the commit. A row prefixed `$FC` (before any `$FD <region>`) is a
+; PUSH-ONLY exit: copied for bank $0B Entry 9 (wExitPushScan = $01, the push
+; into the room's edge), left out for Entry 6's every-step scan — a bottom-row
+; exit that does not fire on walk-on. Keeps BC (saved), clobbers A / DE.
 CopyExitListToBuffer{P}:
     push bc
     ld de, wCustomExitBuffer
@@ -322,6 +325,8 @@ CopyExitListToBuffer{P}:
     ld a, [hl]
     cp $FF
     jr z, .exitDone
+    cp $FC
+    jr z, .push
     cp $FD
     jr z, .link
     ld b, $07
@@ -372,6 +377,24 @@ CopyExitListToBuffer{P}:
     inc de
     dec b
     jr nz, .linkRest
+    jr .copyExit
+.push:
+    inc hl                              ; past $FC
+    ld a, [wExitPushScan]
+    and a
+    jr nz, .copyExit                    ; Entry 9: the row as any other
+    ld a, [hl]                          ; Entry 6: leave the row out
+    cp $FD
+    jr nz, .skipRow
+    inc hl
+    inc hl                              ; past `$FD <region>`
+.skipRow:
+    ld a, l
+    add $07
+    ld l, a
+    ld a, h
+    adc $00
+    ld h, a
     jr .copyExit
 .exitDone:
     ld a, $FF

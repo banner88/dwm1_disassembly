@@ -938,7 +938,9 @@
                  the sound-id cursor AudioProcess reads and increments (S147:
                  SongStart sets it to each channel's dummy id).
    1:DE74  106   CUSTOM SCRATCH BLOCK (S55 relocation; counters MIGRATED OUT
-                 S65): $DE74-$DE7A static pad (step counters now at $CD80
+                 S65): $DE74 wCustomY7Cmp, $DE75 wExitPushScan (push-only
+                 exits: $01 while bank $0B Entry 9's list is copied, built,
+                 NOT yet user-tested), $DE76-$DE7A static pad (step counters now at $CD80
                  region, see the $CC80 window row), wRoomRecScratch $DE7B,
                  wRoomEncFlag $DE83, Tame vars $DE84-$DE87, wCustomRoomFlag
                  $DE88, CF3 mailbox $DE89-$DE8A, E3 banked-copy mailbox

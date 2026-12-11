@@ -27,6 +27,7 @@
 ;   Entry 14: TextOverride      — S150: every text lookup (ROM0 SaveBankAndSwitch's
 ;            level 1, TextLevel1Hook $00:$00F0): the S105 new-species nickname
 ;            redirect, then the build's EDITED game text (the text home bank)
+;   Entry 15: PushExitResolve   — entry 7 for bank $0B Entry 9 (push-only exits kept)
 ;
 ; S136 (ROADMAP ARC CAP2b) — PLACE BANKS. A place (custom room) keeps its
 ; scripts, tile patches, screens, NPC / exit lists, state rules and monster
@@ -69,6 +70,7 @@ SECTION "ROM Bank $060", ROMX[$4000], BANK[$60]
     dw CustomDescentFeel    ; Entry 12 — S123 r2 gate-flag exit feel (bank $0B CustomDescentInGate far-calls it)
     dw PlaceFwdRender       ; Entry 13 — S137 render row + palette -> WRAM (bank $17 CustomAttrCheck)
     dw TextOverride         ; Entry 14 — S150 edited game text (ROM0 TextLevel1Hook, every text lookup)
+    dw PushExitResolve      ; Entry 15 — entry 7 for bank $0B Entry 9 (the push into the room's edge)
 
 ; =============================================================================
 ; S150 (ROADMAP P3.6 / Phase F T-author) — EDITED GAME TEXT
@@ -532,7 +534,18 @@ CustomTilesetInfo:
 ;       No match: HL=0.
 ; S94b: bank $0B Entry 9 (boundary y=0/7 push exits) calls this entry too, so
 ; extension rows with trigger_y 0/7 are LIVE (they were inert before S94b).
+; Entry 15 — bank $0B Entry 9 (the push into the room's outer edge) calls this
+; instead of entry 7: the same resolve with wExitPushScan = $01, so the copy
+; keeps the push-only rows (`$FC`-prefixed, CopyExitListToBuffer) that Entry 6's
+; every-step scan (wExitPushScan = $00) leaves out — a bottom-row exit that fires
+; only when the player presses into the edge, as the game's own rooms do.
+PushExitResolve:
+    ld a, $01
+    jr ExitResolveScan
 VanillaExitResolve:
+    xor a
+ExitResolveScan:
+    ld [wExitPushScan], a
     ; S70v3: arm the Entry 6 scan's y-skip compare for the VANILLA branch —
     ; $07 = skip y=7 rows (original engine semantics; y=7 stays Entry-9/push
     ; territory in vanilla rooms). CustomExitCheck writes $FE instead, which
@@ -1035,7 +1048,10 @@ CustomExitCheck:
 ; room commit (bank $73 entry 0 RegionCommit) turns the link id back into the
 ; place and enters its region. Unprefixed rows stay in the current region, as
 ; before. Measured S133: nothing re-copies the list between the exit firing
-; and the commit. Keeps BC (saved), clobbers A / DE.
+; and the commit. A row prefixed `$FC` (before any `$FD <region>`) is a
+; PUSH-ONLY exit: copied for bank $0B Entry 9 (wExitPushScan = $01, the push
+; into the room's edge), left out for Entry 6's every-step scan — a bottom-row
+; exit that does not fire on walk-on. Keeps BC (saved), clobbers A / DE.
 CopyExitListToBuffer:
     push bc
     ld de, wCustomExitBuffer
@@ -1044,6 +1060,8 @@ CopyExitListToBuffer:
     ld a, [hl]
     cp $FF
     jr z, .exitDone
+    cp $FC
+    jr z, .push
     cp $FD
     jr z, .link
     ld b, $07
@@ -1094,6 +1112,24 @@ CopyExitListToBuffer:
     inc de
     dec b
     jr nz, .linkRest
+    jr .copyExit
+.push:
+    inc hl                              ; past $FC
+    ld a, [wExitPushScan]
+    and a
+    jr nz, .copyExit                    ; Entry 9: the row as any other
+    ld a, [hl]                          ; Entry 6: leave the row out
+    cp $FD
+    jr nz, .skipRow
+    inc hl
+    inc hl                              ; past `$FD <region>`
+.skipRow:
+    ld a, l
+    add $07
+    ld l, a
+    ld a, h
+    adc $00
+    ld h, a
     jr .copyExit
 .exitDone:
     ld a, $FF

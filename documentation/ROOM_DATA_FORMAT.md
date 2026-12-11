@@ -440,7 +440,22 @@ S70 / S94b, PROJECT_COMPILER §vanilla_exit_extensions):
 - **Entry 6** (every step, walk-on): rows with 0 < x < 9 and 0 < y < 7 (the
   y=7 skip is data-driven since S70v3 — custom rooms make y=7 rows walk-on).
 - **Entry 9** (push into the screen edge): rows with x ∈ {0, 9} or
-  y ∈ {0, 7}; the player must walk INTO the edge.
+  y ∈ {0, 7}; the player must walk INTO the edge. Its only callers are bank
+  $01's four position-clamp routines (`RetIfScreenBusy`, `GetScrollPositionHL`,
+  `RetIfScrollActive`, `GetScrollPosition2` — each `ld hl, $0b09 / rst $10`):
+  it runs when a move is clamped at the ROOM's outer edge, never while
+  standing and never where the room scrolls on. PyBoy-measured on the
+  original ROM, the Castle door (screen 5, (4,7)): one step DOWN onto the
+  cell fires (that step reaches the clamp), walking onto it sideways does
+  not, standing on it does not, pressing down while on it fires.
+- **Push-only rows in custom rooms** (built, NOT yet user-tested): a row
+  prefixed `$FC` in a custom room's ROM list is copied by
+  CopyExitListToBuffer for Entry 9 only (bank $60 entry 15 PushExitResolve
+  sets `wExitPushScan` $DE75 = $01; entry 7 sets $00 and Entry 6's list
+  leaves the row out), so a y=7 exit can behave as the game's Castle door
+  instead of walk-on. Only on the room's bottom row of screens (elsewhere the
+  push scrolls). Editor: the door / exit panel's "fires only when pressing
+  into the edge" box (`push: true` on every row of the exit).
 `custom.entrance_redirects` (PROJECT_COMPILER §2.12) may re-point either kind.
 
 Verified example — Castle Screen 5 exits:
@@ -465,7 +480,8 @@ Verified example — Castle Screen 5 exits:
   that borders another screen of the room (inside the record's scroll
   area) NEVER fires — pushing into the edge scrolls first. A y=7 exit in a
   CUSTOM room fires on walk-on (S70v3), so it blocks walking down into the
-  screen below through that cell. Validators warn on both (S98).
+  screen below through that cell. Validators warn on both (S98). A push-only
+  y=7 row (`$FC`) off the room's bottom row of screens is a build ERROR.
 - A double door is two rows (one per cell) with the same destination; the
   editor's door object keeps vanilla double doors in step via `twin_of`
   redirect rows (PROJECT_COMPILER §2.14).

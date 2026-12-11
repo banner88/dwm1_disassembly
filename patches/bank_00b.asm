@@ -1050,8 +1050,10 @@ labelb_4488:
     ; extension (entrance redirects) get the extension list, so boundary
     ; (y=0/7) doors can be redirected as well as interior ones. HL=0 = no
     ; override -> vanilla SharedPtrChase. (5 nops keep this block's size:
-    ; the old code was 5 bytes longer.)
-    ld hl, $6007
+    ; the old code was 5 bytes longer.) Bank $60 entry 15 (PushExitResolve,
+    ; not entry 7): the same resolve, with the push-only (`$FC`) rows of a
+    ; custom room kept — Entry 6's every-step scan leaves them out.
+    ld hl, $600f
     rst $10
     ld a, h
     or l
