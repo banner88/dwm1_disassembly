@@ -1228,6 +1228,21 @@ recipes are pure authoring.
       ROOM_DATA_FORMAT "The Library's attributes" / "A menu letter with the room tile's
       number"); built S177 r2, user-verified 2026-11-13 — `walk_library.py` 19 / 19,
       `walk_service_screens.py` 7 / 7, both negatives FAIL.
+- [x] **P3.3r — Move a group of cells ← → ↑ ↓ (rows, columns, any shape)** — **built S178, NOT yet
+      user-tested** (user, importing DWM2 rips: "why does importing DWM2 pngs offset into half a room?" →
+      "Could you add to the editor the ability to shift a group of tiles all at once, left right up and
+      down? ideally rows, columns, but also custom selected shapes of multiple tiles."). Audited first: the
+      rips are built of 10×9-cell DWM2 screens (every panel a multiple of 160×144), a DWM1 screen is 10×8;
+      the Import art *spill* starts a DWM1 screen every 8 rows, so each DWM2 screen lands one row higher
+      (KEY_LESSONS S178). Built: NEW `editor2/core/cell_shift.py` (`plan_shift`); the canvas's ⌘/Ctrl+click /
+      drag free shapes, ⌘/Ctrl+A, Esc, the arrow keys (tiles + palettes, one undo step a press, the
+      selection follows); the tools bar's **Move** menu (rows / columns / screen, *Wrap round*, the gap =
+      the tiles pushed aside or the brush). Objects stay (Shift objects, P3.3n, moves them). Editor only,
+      byte-neutral. EDITOR_DESIGN "As built S178", help `10_rooms.md`. *Accept (machine):*
+      `editor2/tests/test_cell_shift.py` (2,048 random moves; the real canvas offscreen, exact undo).
+      *User accept:* select a shape / a row / a column / the screen and move it with the arrows and the
+      Move menu, both gap choices, wrap on and off, ⌘Z after each. *Not built:* a room-wide move that
+      carries rows across screen edges (the DWM2 10×9 drift) — on request.
 - [x] **P3.4 — Embedded PyBoy preview panel** [G-E] — **S132: ▶ Play here built, USER-CONFIRMED 2026-10-09 ("Rooms tab is fine") — was: NOT yet
       user-tested** (user: "Really need a 'play this room' with either flags + monsters
       imported from a save OR set manually or generated according to thresholds … Then you

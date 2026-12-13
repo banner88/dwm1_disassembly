@@ -10,6 +10,40 @@
 > archive — do NOT read it at session start; every fact in it already lives
 > in the owning reference doc). The Session Index below is the finding aid.
 
+> Last verified: 2026-12-13 (Session 178 — **MOVE A GROUP OF CELLS ← → ↑ ↓: ROWS, COLUMNS, THE WHOLE SCREEN OR ANY
+> SHAPE (ROADMAP P3.3r)** (the user, importing DWM2 rips: "why does importing DWM2 pngs offset into half a room? Why is
+> everything shifted?" → "Could you add to the editor the ability to shift a group of tiles all at once, left right up and
+> down? ideally rows, columns, but also custom selected shapes of multiple tiles.").
+> **Built S178, NOT yet user-tested.** Editor only — byte-neutral for the ROM (no engine, template or compiler change; the
+> example pin unchanged).
+> **Session environment:** a session WITHOUT the original ROM and without RGBDS: verify_integrity, test_compiler `--rom`,
+> test_app and test_canvas were NOT run (they need `data/DWM-original.gbc`). PySide6 6.12.1 offscreen.
+> **The audit (the user's 37 DWM2 rip PNGs, `editor2/core/png_import` on each):** every map panel is a multiple of
+> 160×144 — DWM2 builds its maps from GB-screen-sized screens of 10×9 cells; a DWM1 screen is 10×8 (20×16 tiles,
+> `SCREEN_H`). The Import art tab's *spill* starts a new DWM1 screen every 8 rows, so each DWM2 screen lands one row
+> higher than the one above it (4 screens down = half a DWM1 screen), and a map taller than 32 rows loses its last rows
+> (Border Mine: 36 rows → rows 32-35 dropped). The grid itself is right: in 156 of 157 large panels the 16-px phase is the
+> panel's corner. Not measured in the game (no ROM this session) — KEY_LESSONS S178.
+> **Built:** NEW `editor2/core/cell_shift.py` (`plan_shift`: every selected cell moves one step; the gap is filled by
+> the cells pushed aside — a permutation, the opposite arrow undoes it — or by the brush; off the edge = refused, or
+> wraps). The canvas (Select tool): ⌘/Ctrl+click / drag adds or removes cells (a free shape; a shape that fills a
+> rectangle stays the rectangle the Animate tab and + Door read), ⌘/Ctrl+A the screen, Esc nothing, the ARROW keys move
+> the selection — tiles and palettes, ONE undo step a press (`PaintCells`; a `SnapshotCommand` through
+> `writable_attr_id` when the palettes shown are not a project grid yet), the selection follows. The tools bar's **Move**
+> menu: the four moves, whole row(s) / column(s) / screen, *Wrap round at the screen edge*, *Gap: the tiles pushed aside
+> / the brush*. Objects stay (Shift objects moves them). EDITOR_DESIGN "As built S178", help `10_rooms.md`,
+> `EDITOR_REVISION` S178.
+> **Measured (headless):** NEW `editor2/tests/test_cell_shift.py` — core: 2,048 random shapes × directions × wrap (swap =
+> a permutation, every cell lands, the opposite move restores, the brush gap); canvas (offscreen, a scratch copy of the
+> example project; `medal_vault` given a blank project sheet when no ROM is present): a ⌘/Ctrl-clicked L shape, arrow
+> moves of tiles + palettes, the selection following, the edge refusal, a row rotating with wrap, a column with the brush
+> gap, the whole screen, every undo == the project before. The non-project-palette path (SnapshotCommand) checked by hand,
+> exact undo. The tools bar at 1,512 px offscreen: every button `test_app` requires is shown (the brush label was already
+> cut there before this change).
+> **Checks:** see the Session Index entry.
+> **Next:** the user's test in the editor; then the "Awaiting a user test" list / the editor's finalization. A room-wide
+> move (rows carried across screen edges — the DWM2 10×9 drift) is not built.
+
 > Last verified: 2026-11-12 (Session 177 — **THE LIBRARY'S COLOURS AS THE GAME'S (THE MONSTER'S PICTURE, NO FLOOR TILE IN
 > THE WORDS), A PODIUM THAT TALKS FOR AN NPC, A BREEDING / FARM / EGG MENU'S SLOTS KEPT ON ITS OWN SCREEN ONLY + REPACK (ROADMAP
 > P3.3q)** (the user, with project 9 + save: "Visual glitches in library room. Why is monster palette wrong? Why does
@@ -65,66 +99,10 @@
 > **User-verified 2026-11-13** ("Yep everything works") — the library, the podium, the build with the torches, Repack, the
 > library's opening, Grandpa's monster selection. **Next:** the "Awaiting a user test" list / the editor's finalization.
 
-> Last verified: 2026-11-12 (Session 176 — **A SCREEN'S OWN COLOURS (EXPLICIT, AND REAL WHEN YOU WALK ONTO IT), THE DRAW
-> PANEL REBUILT ROUND "ONE ROW PER QUARTER", THE TORCH'S GLOW ROUND (ROADMAP P3.3p)** (the user: "1) Why is stamp of torch
-> cut off at the top? … This should be fixed so it's properly round. 2) I am trying to colour in my bookshelf … it shows
-> palette rows but wont let me change the row? But then I can 'recolor' and it randomly flips the colours? Can you make it
-> fucking normal please from a UI point of view … fully intuitive and I know what colours are available and how to use
-> them. And if I want to recolour all the pixels of a certain colour a different colour, make that intuitive as well";
-> conferred → "Great redraw torch … HOLY SHIT THIS CHANGES EVERYTHING I WAS UNDER THE IMPRESSION PALETTE WAS FIRMLY FIXED
-> FOR ALL ROOMS OF A MULTISTAGE ROOM! Please allow per-screen palette! … Make it explicit visually. What I'd basically do
-> is keep most of the tiles but flip 1 or 2 rows just for this room for the books" / the row-change question: "I honestly
-> dont understand the question. It needs to be visually intuitive and clear" / Apply: "Let me decide").
-> **Built S176, NOT yet user-tested.** An ENGINE change (bank $06 + bank $73; the example pin moves to `c8e2aede…`,
-> patched — was `72801bf5…`, patched, historical).
-> **Session environment:** RGBDS v0.6.1, PyBoy 2.x, PySide6 6.9.1; HEAD's verify_integrity PASS at start.
-> **The audit (the user's project 8 + save, offscreen grabs + PyBoy):**
-> (1) the torch PNG ends at the flame's tip — the glow (a circle ≈ 12 px round a point 8 px below the top edge) was never
-> drawn above it: a flat 17-px cut, hidden only on a screen's top row.
-> (2) the Draw panel: a colour of another row painted nothing (the reason in the status line only), the other rows were
-> greyed, the *row 0-3* buttons and *Recolour…* sat below the fold (1,057 px in a 691-px view) behind "tools act on",
-> "row 2" kept colour NUMBERS (brown → red, tan → amber, the frame too), Fill stopped at the 8×8 edge.
-> (3) **a screen's own palette did NOT work when walked onto** (`screens[k].palette` existed behind an unlabelled combo
-> since S94): the scroll (bank $06 `ScreenScrollTick`) loads the new screen's palette into the buffer `$C797` through
-> bank $0B entry 3 and never pushes it — the player arrived in the OLD colours, the next menu switched them. The original
-> game joins no two differently coloured screens by a scroll (ROOM_DATA_FORMAT "A screen's own colours and the scroll").
-> **Built:**
-> **Engine** — bank $06: the four ScrollXBegin `ld hl, $0b03` → `$7317`, ScrollEndCommit `ld hl, $010a` → `$7318` (same
-> size); bank $73 entries 23 `ScrollScreenBuild` / 24 `ScrollScreenDone` (+ `ScreenPalPushRows`, `ScreenPalDiff`,
-> `ScreenRowsDrawn`); WRAM `wScreenPalLate` $DED7. Per row 0-3 whose colours changed: pushed at the scroll's START,
-> unless the screen leaving draws with it and the screen arriving does not — then at its END. No row changed (every room
-> without a screen palette): nothing is scanned or pushed, the scroll starts after the original's 6 frames.
-> **Annotation (Iron Rule 6):** bank $0B entry 3 renamed `RoomEntry3_ScrollScreenBuild` (was `…_NPCDispatch` — it touches
-> no NPC) + the measured palette note in both trees; bank $06's scroll header; clean build `1ca65793…`.
-> **Editor** — NEW `editor2/core/screen_palettes.py` (give / drop / the game's scroll rule / rows drawn / the clash
-> report); the Palettes page: a strip saying WHOSE colours the rows are (blue THE ROOM'S / orange SCREEN N: ITS OWN),
-> *Give screen N its own colours* (a copy — nothing looks different until a row is edited) / *Use the room's colours
-> again*, rows marked "not the room's", an orange warning when two side-by-side screens both draw with a differing row;
-> the mini-map: a colour strip on screens with their own + the two commands in its menu. `draw_tab.py` rebuilt (rows
-> always in true colours, marks ◤ ◥ ◣ ◢ per row = which quarters draw with it — click to move one, hover to preview; a
-> row tag on every quarter; Pencil / Fill area (crosses the quarters) / Replace colour / Pick; a colour the quarter's row
-> lacks → a bar with the one-click switch; `recolour.move_row` = one-to-one, shared colours stay; ONE "Apply to" chooser;
-> fits its page). Stamps: `stamps.replace_picture` + **Replace picture…** (placements keep their solid part's cell),
-> `hold_row` / `anchor` (the tool holds a stamp by its first solid row; the cap may hang off the top edge).
-> **Fixed on the way:** `anim_import.plan` took a "free" row its own step 1 had just given pieces — a stamp placed on a
-> palette that still held a lit-bark row was claimed with a worse row than the build then drew (KEY_LESSONS S176).
-> **The torch art (session material — PNGs, not repo content):** both torches as 3×3 (`Wall torch - spade flame 3x3.png`
-> / `… tall flame 3x3.png`): the torch where it was, the glow's cap in the 4-5 pixel rows above the tip.
-> **Measured in the game:** NEW `tools/walk_screen_palette.py` on the user's project + save (GreatLog screen 15 its own
-> palette, rows 1-3 changed, cells put on row 2; from screen 14 and back): **15 / 15** (the rule's now / late rows per
-> frame of the scroll; hardware == buffer == the screen's palette after it; a menu changes no colour; a warp straight in;
-> a same-colours scroll pushes nothing and starts after 6 frames); `--negative` (the five call sites put back) **5 FAIL**.
-> `walk_stamps.py` with the 3×3 torch on screen 5 and hanging off the top of screen 4: 13 / 13 each.
-> **Test ROM:** `DWM-S176-screen-colours-test.gbc` (`435dfc4b…`, patched) = the user's project 8, both torch pictures
-> replaced (the 10 placed torches kept), screen 15 with its own colours (row 2 = brown / cream / red) and the shelf right
-> of the archive on it; `walk_screen_palette.py` 15 / 15 on it.
-> **Checks:** see the Session Index entry.
-> **Next:** the user's test of the three parts in the editor + the test ROM; then the "Awaiting a user test" list / the
-> editor's finalization.
-
 ## Session Index (finding aid — verbatim blocks in SESSION_HISTORY.md; owning docs are canonical)
+- **S178** (2026-12-13): ROADMAP P3.3r — move a group of cells ← → ↑ ↓ (NEW `editor2/core/cell_shift.py`; the canvas: ⌘/Ctrl+click / drag any shape, ⌘/Ctrl+A, Esc, the arrow keys = one undo step each, tiles + palettes, the selection follows; the tools bar's Move menu: rows / columns / screen, wrap, the gap = the tiles pushed aside or the brush); the DWM2 rips audited: 10×9-cell screens vs DWM1's 10×8 (KEY_LESSONS S178). Editor only, byte-neutral. **Checks:** NEW `editor2/tests/test_cell_shift.py` PASS (core 2,048 random moves; canvas offscreen); verify_integrity / test_compiler `--rom` / test_app / test_canvas NOT run (no original ROM in the session). Built S178, NOT yet user-tested. Block in PROJECT_STATE.
 - **S177** (2026-11-12): ROADMAP P3.3q — the Library's colours (bank $77 `ScreenPush`: a running type-8 screen pushes tiles only — it paints its own attributes, bank $17 entries 10 / 6 / 7; example pin `bdd3fb23…`, patched); a podium (`editor2/core/podium.py`, `talks_for`: the NPC's face op + its final script, the original Library counter's recipe); a breeding / farm / egg menu's slots kept on its own screen only (`services.screen_reservations`; measured: Grandpa's menu writes 35 slots of $38-$7F, all back after it); `pick_order` (the roomy side, `last`), NEW `editor2/core/tile_budget.py` (the error's breakdown, Repack); bank $12 `LibraryScreen`'s state tables re-sectioned. `tools/walk_library.py --podium` 19 / 19 (negative FAILs; the user's old build 37 cells), `tools/walk_service_screens.py` 6 / 6 (negative FAILs), `walk_stamps.py` 13 / 13. **S177 r2** (the user's test: the library's opening, Grandpa's monster name): bank $77 entry 35 `LibraryOpenAttrs` (bank $12 `$170a` → `$7723`) + `PushRunIsMenu` (WRAM $D5BE-$D5C0), example pin `4d556e36…` (patched); `walk_library.py` 19 / 19 (`--negative-open` FAILs), `walk_service_screens.py` 7 / 7 (`--negative-run` FAILs); test ROM `DWM-S177r2-library-grandpa-test.gbc` (`e31fcde5…`, patched). **Checks (r2):** verify_integrity PASS (overlay re-applied); test_compiler `--rom` ALL 2219 PASSED (the S117b free-colour ScreenPush ROM model now includes the PushRunIsMenu spec); test_app `--rom` PASS (the GUI build == `4d556e36…`, patched); test_canvas `--rom` PASS; clean build `1ca65793…`. **Checks:** verify_integrity PASS (the committed overlay re-applied: bank $77 + the byte-identical regenerated text of stale compiler regions in banks $04 / $4D / $56 / $7A / $7C / $7F); test_compiler `--rom` ALL 2216 PASSED (+ `test_s177`; `test_s168r2` to the per-screen rule; the pin `bdd3fb23…`, patched); test_app `--rom` PASS (+ `s177_podium_repack`; the GUI build == the pin); test_canvas `--rom` PASS (one after another). Test ROM `DWM-S177-library-podium-test.gbc` (`1641da39…`, patched). **User-verified 2026-11-13** ("Yep everything works"). Block in PROJECT_STATE.
-- **S176** (2026-11-12): ROADMAP P3.3p — a screen's own colours made explicit AND real on a scroll (measured: the scroll loaded the new screen's palette into `$C797` and never pushed it; bank $06's five call sites → bank $73 entries 23 / 24 `ScrollScreenBuild` / `ScrollScreenDone`, rows pushed at the start or — when only the screen leaving draws with them — at the end; `wScreenPalLate` $DED7; example pin `c8e2aede…`, patched); NEW `editor2/core/screen_palettes.py`, the Palettes page's strip + *Give screen N its own colours*, the mini-map strip; the Draw panel rebuilt (true-colour rows + quarter marks, hover preview, Pencil / Fill / Replace colour / Pick, the switch bar, one Apply chooser; `recolour.move_row`); Stamps → Replace picture… (`stamps.replace_picture`, `hold_row`), both torches redrawn 3×3 with a round glow; `anim_import.plan` no longer reuses a row it just assigned; bank $0B entry 3 renamed `RoomEntry3_ScrollScreenBuild`. `tools/walk_screen_palette.py` 15 / 15, negative 5 FAIL. **Checks:** verify_integrity PASS; test_compiler `--rom` ALL 2195 PASSED (+ `test_s176`, 26; the pin `c8e2aede…`, patched); test_app `--rom` PASS (+ `s176_colours_draw_stamps`; the GUI build == the pin); test_canvas `--rom` PASS (one after another). Test ROM `DWM-S176-screen-colours-test.gbc` (`435dfc4b…`, patched). Block in PROJECT_STATE.
+- **S176** (2026-11-12): ROADMAP P3.3p — a screen's own colours made explicit AND real on a scroll (measured: the scroll loaded the new screen's palette into `$C797` and never pushed it; bank $06's five call sites → bank $73 entries 23 / 24 `ScrollScreenBuild` / `ScrollScreenDone`, rows pushed at the start or — when only the screen leaving draws with them — at the end; `wScreenPalLate` $DED7; example pin `c8e2aede…`, patched); NEW `editor2/core/screen_palettes.py`, the Palettes page's strip + *Give screen N its own colours*, the mini-map strip; the Draw panel rebuilt (true-colour rows + quarter marks, hover preview, Pencil / Fill / Replace colour / Pick, the switch bar, one Apply chooser; `recolour.move_row`); Stamps → Replace picture… (`stamps.replace_picture`, `hold_row`), both torches redrawn 3×3 with a round glow; `anim_import.plan` no longer reuses a row it just assigned; bank $0B entry 3 renamed `RoomEntry3_ScrollScreenBuild`. `tools/walk_screen_palette.py` 15 / 15, negative 5 FAIL. **Checks:** verify_integrity PASS; test_compiler `--rom` ALL 2195 PASSED (+ `test_s176`, 26; the pin `c8e2aede…`, patched); test_app `--rom` PASS (+ `s176_colours_draw_stamps`; the GUI build == the pin); test_canvas `--rom` PASS (one after another). Test ROM `DWM-S176-screen-colours-test.gbc` (`435dfc4b…`, patched). Block in SESSION_HISTORY.
 - **S175 r3** (2026-11-12): the Screen page's music picker — named game songs, DWM2 / MIDI library songs (picked = added to the project, one undo step), ▶ preview (`editor2/app/song_pick.py`); editor only. Block in SESSION_HISTORY (S175).
 - **S175 r2** (2026-11-11): ROADMAP P3.3o a screen's own song — bank $71 `CustomRoomBGMResolve` asks the screen first (a `MusicRuleTable` row of kind $10 + screen; re-pinned, example pin `72801bf5…`, patched), `editor2/core/screen_music.py` the room's script 0 checks the song at a scroll (only a new song switches), the Screen page's music; measured: script 0 runs on entry + scroll, not on CONTINUE; `tools/walk_screen_music.py` 25 / 25, negative 12 FAIL; census 3,000 / 3,000. Block in SESSION_HISTORY (S175).
 - **S175** (2026-11-11): ROADMAP P3.3n screens + jumping points — copy a screen's art (tiles, colours, palette, stamps) and paste it over another screen of the same room; Shift objects ◀▶▲▼ (everything on the screen + every arrival into it; edge exits stay; refused when something would leave); the GreatTree cliff jump as an editor object (`editor2/core/jumps.py`: a `$90` step-on trigger + the game's script `$D9E8 := 1 / sound $55 / walk_fast / npc_walk_y / wait_movement`; measured: lands only on the screen directly below — same screen = soft lock); bank $06 screen-scroll machine re-sectioned (`ScreenScrollTick`, `ScrollEndCommit`); `tools/walk_jumps.py` 16 / 16, negative 8 FAIL. Block in SESSION_HISTORY.
@@ -474,6 +452,7 @@ version (+1 symbol rename). Any doc still citing `b909...` is stale.
 | Story checks (questions the game answers — an item × n, gold, a species / family, monsters owned, party level, monsters seen, a random %, arena classes, bag room, the story reached, AND / OR — usable wherever a flag is checked), story steps (take items, give / take gold, give items × n, give a monster, refresh the room, says by progress), the story spine, quests, locked exits (a shut room state), music by flag (your rooms, gates), shop item sets by flag | 🟢 built S129 (ROADMAP P3.14b / c / d), PyBoy-walked on the user's save, test ROM `DWM-S129-story-test.gbc` USER-CONFIRMED 2026-10-07 13:59 | `custom.checks` / `story` / `quests` / `shop_sets`, `rooms[].music_rules`, `music.gates.N.rules` → `story.py`; virtual flags `$1800+n` (bank $73 `FlagAddr` → bank $77 entry 11); PROJECT_COMPILER §2.42; EVENT_FLAGS "Story checks"; EDITOR_DESIGN §5.7 "Story (S129)" |
 | Balance tab: how hard every key fight is (gate lists, bosses, arena, Starry Night, Grandpa) as the team level a rolled team of that story point needs to win 90 % / 50 % (casual / strong), the original game read-only vs the project (cached per fight), gate dives at two walk bounds, rolled / picked / .sav teams, boss what-ifs | 🟢 built S130 (ROADMAP P3.15a), user: "balance tab looks good" (2026-10-08); S131 (P3.15b): the level = grinding time (breeding paid by its family), special rooms in dives — built, NOT yet user-tested; anchor rebuilt ('S131.2', selftest OK) | `editor2/core/balance.py` + `app/balance_tab.py`; `extracted/balance_vanilla.json`; PROJECT_COMPILER §2.43; EDITOR_DESIGN §5.9 "As built S130"; help `72_balance.md` |
 | Rooms tab usability (USER-CONFIRMED 2026-10-09 "Rooms tab is fine"): painting without lag, the right side as one page at a time (sideways tabs), Borrow palette (any room / screen / step / gate theme; whole or rows), the Draw tab (pixels: everywhere or a new metatile), ▶ Play here (build + play the room with a game state: new game, .sav, a story point of the game / project, by hand; flags ON / OFF) | 🟢 built S132 (ROADMAP P3.18 + P3.4), USER-CONFIRMED 2026-10-09 09:47 ("Rooms tab is fine"); byte-neutral. Story state measured: 39 / 39 steps == PyBoy | EDITOR_DESIGN §5.1 "As built S132"; `editor2/core/story_state.py` / `play_setup.py` / `tile_draw.py` / `palette_borrow.py`, `app/side_rail.py`; help `10_rooms.md`, `16_play_here.md` |
+| Moving a group of cells ← → ↑ ↓ — rows, columns, the whole screen or any shape (⌘/Ctrl+click), tiles + palettes, one undo step a move; the gap = the tiles pushed aside or the brush; wrap at the edge | 🟢 built S178 (ROADMAP P3.3r), NOT yet user-tested; byte-neutral; `editor2/tests/test_cell_shift.py` PASS | EDITOR_DESIGN §5.1 "As built S178"; `editor2/core/cell_shift.py`; help `10_rooms.md` |
 | NPC show/hide by step | ✅ working | step system; counters at $CD80+ (S65; transient); opcode $12 advances (v25) |
 | Flag-driven room states (persistent) | ✅ built S97, USER-CONFIRMED 2026-09-26 | `custom.rooms[].state_rules` → bank $60 entry 8 (+ bank $17 hook); PROJECT_COMPILER §2.13 |
 | NPC behaviours (movement types) | ✅ decoded + authorable S97, USER-CONFIRMED 2026-09-26 | type byte low nibble, bank $06 NPCBehaviourTable; ROOM_DATA_FORMAT "NPC behaviour types" |
@@ -550,6 +529,8 @@ real project starts, so these are best confirmed on the way into it:
   walking onto / off the screen in the game — `DWM-S176-screen-colours-test.gbc`); the rebuilt Draw panel (marks,
   hover preview, the switch bar, Fill area, Replace colour, the Apply chooser); Stamps → *Replace picture…* with the
   two 3×3 torches (round glow one cell down from a screen's top).
+- S178: moving cells — drag / ⌘/Ctrl+click a shape, the arrow keys, the tools bar's Move menu (rows, columns, the
+  screen, Wrap round, the two Gap choices), ⌘Z after each; the Move button at your window size.
 
 ### Not yet implemented
 

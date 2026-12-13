@@ -1,5 +1,62 @@
 # SESSION HISTORY — Cold Archive (do NOT read at session start)
 
+> Last verified: 2026-11-12 (Session 176 — **A SCREEN'S OWN COLOURS (EXPLICIT, AND REAL WHEN YOU WALK ONTO IT), THE DRAW
+> PANEL REBUILT ROUND "ONE ROW PER QUARTER", THE TORCH'S GLOW ROUND (ROADMAP P3.3p)** (the user: "1) Why is stamp of torch
+> cut off at the top? … This should be fixed so it's properly round. 2) I am trying to colour in my bookshelf … it shows
+> palette rows but wont let me change the row? But then I can 'recolor' and it randomly flips the colours? Can you make it
+> fucking normal please from a UI point of view … fully intuitive and I know what colours are available and how to use
+> them. And if I want to recolour all the pixels of a certain colour a different colour, make that intuitive as well";
+> conferred → "Great redraw torch … HOLY SHIT THIS CHANGES EVERYTHING I WAS UNDER THE IMPRESSION PALETTE WAS FIRMLY FIXED
+> FOR ALL ROOMS OF A MULTISTAGE ROOM! Please allow per-screen palette! … Make it explicit visually. What I'd basically do
+> is keep most of the tiles but flip 1 or 2 rows just for this room for the books" / the row-change question: "I honestly
+> dont understand the question. It needs to be visually intuitive and clear" / Apply: "Let me decide").
+> **Built S176, NOT yet user-tested.** An ENGINE change (bank $06 + bank $73; the example pin moves to `c8e2aede…`,
+> patched — was `72801bf5…`, patched, historical).
+> **Session environment:** RGBDS v0.6.1, PyBoy 2.x, PySide6 6.9.1; HEAD's verify_integrity PASS at start.
+> **The audit (the user's project 8 + save, offscreen grabs + PyBoy):**
+> (1) the torch PNG ends at the flame's tip — the glow (a circle ≈ 12 px round a point 8 px below the top edge) was never
+> drawn above it: a flat 17-px cut, hidden only on a screen's top row.
+> (2) the Draw panel: a colour of another row painted nothing (the reason in the status line only), the other rows were
+> greyed, the *row 0-3* buttons and *Recolour…* sat below the fold (1,057 px in a 691-px view) behind "tools act on",
+> "row 2" kept colour NUMBERS (brown → red, tan → amber, the frame too), Fill stopped at the 8×8 edge.
+> (3) **a screen's own palette did NOT work when walked onto** (`screens[k].palette` existed behind an unlabelled combo
+> since S94): the scroll (bank $06 `ScreenScrollTick`) loads the new screen's palette into the buffer `$C797` through
+> bank $0B entry 3 and never pushes it — the player arrived in the OLD colours, the next menu switched them. The original
+> game joins no two differently coloured screens by a scroll (ROOM_DATA_FORMAT "A screen's own colours and the scroll").
+> **Built:**
+> **Engine** — bank $06: the four ScrollXBegin `ld hl, $0b03` → `$7317`, ScrollEndCommit `ld hl, $010a` → `$7318` (same
+> size); bank $73 entries 23 `ScrollScreenBuild` / 24 `ScrollScreenDone` (+ `ScreenPalPushRows`, `ScreenPalDiff`,
+> `ScreenRowsDrawn`); WRAM `wScreenPalLate` $DED7. Per row 0-3 whose colours changed: pushed at the scroll's START,
+> unless the screen leaving draws with it and the screen arriving does not — then at its END. No row changed (every room
+> without a screen palette): nothing is scanned or pushed, the scroll starts after the original's 6 frames.
+> **Annotation (Iron Rule 6):** bank $0B entry 3 renamed `RoomEntry3_ScrollScreenBuild` (was `…_NPCDispatch` — it touches
+> no NPC) + the measured palette note in both trees; bank $06's scroll header; clean build `1ca65793…`.
+> **Editor** — NEW `editor2/core/screen_palettes.py` (give / drop / the game's scroll rule / rows drawn / the clash
+> report); the Palettes page: a strip saying WHOSE colours the rows are (blue THE ROOM'S / orange SCREEN N: ITS OWN),
+> *Give screen N its own colours* (a copy — nothing looks different until a row is edited) / *Use the room's colours
+> again*, rows marked "not the room's", an orange warning when two side-by-side screens both draw with a differing row;
+> the mini-map: a colour strip on screens with their own + the two commands in its menu. `draw_tab.py` rebuilt (rows
+> always in true colours, marks ◤ ◥ ◣ ◢ per row = which quarters draw with it — click to move one, hover to preview; a
+> row tag on every quarter; Pencil / Fill area (crosses the quarters) / Replace colour / Pick; a colour the quarter's row
+> lacks → a bar with the one-click switch; `recolour.move_row` = one-to-one, shared colours stay; ONE "Apply to" chooser;
+> fits its page). Stamps: `stamps.replace_picture` + **Replace picture…** (placements keep their solid part's cell),
+> `hold_row` / `anchor` (the tool holds a stamp by its first solid row; the cap may hang off the top edge).
+> **Fixed on the way:** `anim_import.plan` took a "free" row its own step 1 had just given pieces — a stamp placed on a
+> palette that still held a lit-bark row was claimed with a worse row than the build then drew (KEY_LESSONS S176).
+> **The torch art (session material — PNGs, not repo content):** both torches as 3×3 (`Wall torch - spade flame 3x3.png`
+> / `… tall flame 3x3.png`): the torch where it was, the glow's cap in the 4-5 pixel rows above the tip.
+> **Measured in the game:** NEW `tools/walk_screen_palette.py` on the user's project + save (GreatLog screen 15 its own
+> palette, rows 1-3 changed, cells put on row 2; from screen 14 and back): **15 / 15** (the rule's now / late rows per
+> frame of the scroll; hardware == buffer == the screen's palette after it; a menu changes no colour; a warp straight in;
+> a same-colours scroll pushes nothing and starts after 6 frames); `--negative` (the five call sites put back) **5 FAIL**.
+> `walk_stamps.py` with the 3×3 torch on screen 5 and hanging off the top of screen 4: 13 / 13 each.
+> **Test ROM:** `DWM-S176-screen-colours-test.gbc` (`435dfc4b…`, patched) = the user's project 8, both torch pictures
+> replaced (the 10 placed torches kept), screen 15 with its own colours (row 2 = brown / cream / red) and the shelf right
+> of the archive on it; `walk_screen_palette.py` 15 / 15 on it.
+> **Checks:** see the Session Index entry.
+> **Next:** the user's test of the three parts in the editor + the test ROM; then the "Awaiting a user test" list / the
+> editor's finalization.
+
 > Last verified: 2026-11-11 (Session 175 — **SCREENS + JUMPING POINTS (ROADMAP P3.3n): COPY A SCREEN'S ART AND PASTE
 > IT OVER ANOTHER SCREEN OF THE ROOM (A BACKUP), SHIFT EVERYTHING ON A SCREEN ONE CELL (+ EVERY ARRIVAL INTO IT), AND THE
 > GREATTREE CLIFF JUMP AS AN EDITOR OBJECT — WALK ONTO IT, FALL STRAIGHT DOWN TO A CELL OF THE SCREEN BELOW** (the user: "1)

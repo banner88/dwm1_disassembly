@@ -88,6 +88,24 @@ message names what is in the way. A jump from the screen above keeps its column 
 falls straight down) — its landing row follows an up / down shift. Raw script walks to
 absolute pixels are not moved (the line says how many). One Undo puts it all back.
 
+**Move tiles ← → ↑ ↓** — with the **Select (V)** tool, select cells and press an
+**arrow key**: the selected cells move one cell that way (their tiles AND palettes), and
+the selection follows, so you can keep pressing. Each press is one Undo step.
+*Selecting:* drag a rectangle; **⌘/Ctrl+click** adds or removes single cells for any
+shape (**⌘/Ctrl+drag** keeps adding, or removing if the first cell was already
+selected); **⌘/Ctrl+A** selects the whole screen; **Esc** selects nothing. The **Move**
+menu on the tools bar has the same moves plus *Select the whole row(s)* / *column(s)*
+(every row or column the selection touches) and two options:
+- **Gap** — what fills the space the selection leaves. *The tiles pushed aside* (the
+  default) slide into it, so nothing is lost and the opposite arrow undoes the move.
+  *The brush* paints the gap with the current brush, and the cells the selection moves
+  onto are overwritten.
+- **Wrap round at the screen edge** — off: a move that would push a cell off the screen
+  is refused (nothing changes and the line says why). On: it comes back on the opposite
+  edge, so a whole row moved left rotates.
+Doors, NPCs and other objects stay where they are. After moving a whole screen's art,
+use *Shift objects* (above) to bring them along.
+
 **A screen's own music (S175)** — the Screen page (on the right) → **music**: the song
 on that screen, every state ("(the room's song)" = the room's music, set on the Room page /
 the Music tab). Walking onto the screen from another screen of the room switches to its

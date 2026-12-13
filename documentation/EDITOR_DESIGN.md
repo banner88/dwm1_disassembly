@@ -1570,6 +1570,29 @@ subroutines on that screen only".
 - New tiles put the quarters that do not decide walking on the roomier side; imports take a
   menu's slots last; the stamp bake avoids only its own screen's.
 
+**As built S178 (ROADMAP P3.3r — move a group of cells; built, NOT yet user-tested).** The user:
+"shift a group of tiles all at once, left right up and down — ideally rows, columns, but also custom
+selected shapes of multiple tiles."
+- **Selecting (Select tool):** drag = a rectangle (as before); **⌘/Ctrl+click** toggles a cell,
+  **⌘/Ctrl+drag** keeps adding (removing when the first cell was selected) — `canvas.sel_cells`, drawn
+  tinted with its outline; a shape that fills a rectangle is kept as `sel_rect`, so the Animate tab,
+  + Door … see a rectangle; `selection()` is None for any other shape, `selected_cells()` has every
+  cell. **⌘/Ctrl+A** the screen, **Esc** nothing (in the Select tool with cells selected).
+- **Moving:** the **arrow keys** (no ⌘ / Ctrl / Alt) move the selected cells one cell —
+  `RoomCanvas.move_selection` → `editor2/core/cell_shift.plan_shift` → `{destination: source | None}`;
+  tiles AND the attr grid in ONE undo step (a macro of `PaintCells`; when the palettes shown are not a
+  project grid, one `SnapshotCommand` that makes them one with `writable_attr_id` first). The
+  selection (and the selected cell) follows. A refusal changes nothing and says why on the status line.
+- **The tools bar's Move menu** (`RoomsTab._build_move_button`, after + More): Move left / right / up
+  / down; Select the whole row(s) / column(s) (every row / column the selection touches, else the one
+  under the mouse) / screen / nothing; **Wrap round at the screen edge** (off: a cell that would leave
+  the screen refuses the move; on: it comes back on the other side — a whole row rotates); **Gap**:
+  *the tiles pushed aside fill it* (default — a permutation: nothing lost, the opposite arrow undoes
+  the move) or *fill it with the brush* (the cells moved onto are overwritten). Settings live on the
+  canvas (`move_wrap`, `move_gap`) for the session.
+- **Not moved:** NPCs, doors, spots, stamps (Shift objects, S175, moves a whole screen's); other
+  screens (the move stays inside the screen shown).
+
 ### 5.1b Gates tab (v2.1 — user spec S90)
 
 The gate system as an authorable object; every element decoded

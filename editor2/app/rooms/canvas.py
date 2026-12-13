@@ -17,6 +17,9 @@ Tools (V = Select is the default):
               flip swaps that subtile for its cross-threshold twin
   still   S   (S173) click a MOVING cell: choose one of its frames → a new tile
               that never moves (My metatiles; no cell changes)
+Moving cells (Select tool; core/cell_shift.py): drag = a rectangle, ⌘/Ctrl+click or
+drag adds / removes cells (any shape), ⌘/Ctrl+A the whole screen; the arrow keys
+move the selected cells one cell (one undo step each, tiles + palettes).
 Hold H = clean view (no grid / markers / outlines) while held (S173).
 Sources: a CUSTOM room (editable when its layout is a project item) or a
 VANILLA room (read-only; "Make editable" clones it).
@@ -33,6 +36,7 @@ from editor2.core import animation as ANIM
 from editor2.core import page2 as P2
 from editor2.core import gates as G
 from editor2.core import place_names as PN
+from editor2.core import cell_shift as CS
 from editor2.core.document import val, metatile_pals, pal_value, metatile_key
 from editor2.core.render_project import SCREEN_H, SCREEN_W
 from editor2.app.session import REPO
@@ -512,6 +516,12 @@ class RoomCanvas(QGraphicsView):
         self._drag = None            # S97: [marker ref, start cell, current cell]
         self.sel_rect = None         # S102: (c0, r0, c1, r1) selected cells
         self._sel_drag = None        # S102: anchor cell of a selection drag
+        # moving cells: a free-shape selection (⌘/Ctrl+click), the add / remove mode
+        # of a ⌘/Ctrl drag, and how a move behaves (core/cell_shift.py)
+        self.sel_cells = None        # set of (cx, cy) when the selection is not a rectangle
+        self._shape_drag = None      # 'add' | 'remove' while ⌘/Ctrl-dragging
+        self.move_wrap = False       # cells pushed past an edge come back on the other side
+        self.move_gap = 'swap'       # 'swap' (nothing lost) | 'brush' (gap = the brush)
         # S173: clean view (button = sticky, H held = while held), the cells drawn
         # with a picker metatile (hover), the brush's picture under the cursor
         self.clean = False
@@ -661,14 +671,14 @@ class RoomCanvas(QGraphicsView):
         self.source = ('custom', room_id)
         self.key, self.state_idx = int(key), int(state_idx)
         self.selected_marker = self.selected_cell = None
-        self.sel_rect = None
+        self.sel_rect = self.sel_cells = None
         self.reload()
 
     def show_vanilla(self, mid, key, state_idx=0):
         self.source = ('vanilla', int(mid))
         self.key, self.state_idx = int(key), int(state_idx)
         self.selected_marker = self.selected_cell = None
-        self.sel_rect = None
+        self.sel_rect = self.sel_cells = None
         self.reload()
 
     def clear(self):
@@ -1375,6 +1385,8 @@ class RoomCanvas(QGraphicsView):
             painter.setPen(pen)
             painter.setBrush(Qt.NoBrush)
             painter.drawRect(QRectF(cx * CELL, cy * CELL, CELL, CELL).adjusted(0.5, 0.5, -0.5, -0.5))
+        if self.sel_cells:
+            self._draw_shape(painter, self.sel_cells)
         if self.sel_rect and self.sel_rect[:2] != self.sel_rect[2:]:
             c0, r0, c1, r1 = self.sel_rect
             rr = QRectF(c0 * CELL, r0 * CELL, (c1 - c0 + 1) * CELL, (r1 - r0 + 1) * CELL)
@@ -1502,6 +1514,32 @@ class RoomCanvas(QGraphicsView):
             painter.setBrush(QBrush(QColor(0, 220, 255, 60)))
             painter.drawRect(QRectF(gx * CELL, gy * CELL, CELL, CELL))
 
+    def _draw_shape(self, painter, cells):
+        """A free-shape selection: tinted cells, outlined along the shape's edge."""
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(QColor(255, 230, 0, 55)))
+        for cx, cy in cells:
+            painter.drawRect(QRectF(cx * CELL, cy * CELL, CELL, CELL))
+        edges = []
+        for cx, cy in cells:
+            x0, y0, x1, y1 = cx * CELL, cy * CELL, (cx + 1) * CELL, (cy + 1) * CELL
+            if (cx, cy - 1) not in cells:
+                edges.append((x0, y0, x1, y0))
+            if (cx, cy + 1) not in cells:
+                edges.append((x0, y1, x1, y1))
+            if (cx - 1, cy) not in cells:
+                edges.append((x0, y0, x0, y1))
+            if (cx + 1, cy) not in cells:
+                edges.append((x1, y0, x1, y1))
+        for col, w, style in ((QColor(0, 0, 0, 200), 4, Qt.SolidLine), (SEL, 2, Qt.DashLine)):
+            pen = QPen(col)
+            pen.setCosmetic(True)
+            pen.setWidth(w)
+            pen.setStyle(style)
+            painter.setPen(pen)
+            for e in edges:
+                painter.drawLine(QPointF(e[0], e[1]), QPointF(e[2], e[3]))
+
     # ------------------------------------------------------------- painting
     def _can_paint(self):
         if self.is_vanilla() or self.lid is None:
@@ -1625,6 +1663,19 @@ class RoomCanvas(QGraphicsView):
             return
         if ev.button() != Qt.LeftButton:
             return
+        if self.tool == 'select' and cell is not None \
+                and ev.modifiers() & Qt.ControlModifier:
+            # any shape: ⌘/Ctrl+click toggles a cell, ⌘/Ctrl+drag keeps adding (or
+            # removing, when the first cell was already selected)
+            cells = set(self.selected_cells())
+            self._shape_drag = 'remove' if cell in cells else 'add'
+            cells.symmetric_difference_update({cell})
+            self.selected_marker = None
+            self.selected_cell = cell if cell in cells else (min(cells) if cells else None)
+            self._set_cells(cells)
+            self.markerSelected.emit(None)
+            self.cellSelected.emit(self.selected_cell)
+            return
         if self.tool == 'select':
             m = self._marker_at(cell)
             self.selected_marker = m[5] if m else None
@@ -1637,6 +1688,8 @@ class RoomCanvas(QGraphicsView):
                     and not self.is_vanilla() and m[5]
                     and m[5][0] in ('npc', 'exit', 'gate_arrival', 'world_land', 'jump_land')):
                 self._drag = [m[5], cell, cell]
+            if m:
+                self.sel_rect = self.sel_cells = None
             self.viewport().update()
             if m:
                 self.markerSelected.emit({'kind': m[0], 'x': m[1], 'y': m[2],
@@ -1651,7 +1704,7 @@ class RoomCanvas(QGraphicsView):
                     self._sel_drag = anchor
                     self._set_sel(anchor, cell)
                 else:
-                    self.sel_rect = None
+                    self.sel_rect = self.sel_cells = None
                 self.markerSelected.emit(None)
                 self.cellSelected.emit(self.selected_cell)
             return
@@ -1742,6 +1795,15 @@ class RoomCanvas(QGraphicsView):
         if self._sel_drag is not None and ev.buttons() & Qt.LeftButton:
             self._set_sel(self._sel_drag, cell)
             return
+        if self._shape_drag is not None and ev.buttons() & Qt.LeftButton:
+            cells = set(self.selected_cells())
+            if self._shape_drag == 'add':
+                cells.add(cell)
+            else:
+                cells.discard(cell)
+            if cells != set(self.selected_cells()):
+                self._set_cells(cells)
+            return
         if self._stroke is not None and self.tool == 'paint':
             self._stroke_cell(cell)
         elif self._rect_anchor is not None:
@@ -1772,6 +1834,13 @@ class RoomCanvas(QGraphicsView):
                 if (nx, ny) != (int(pl['x']), int(pl['y'])):
                     self.stampMoveRequested.emit(i, nx, ny)
             return
+        if self._shape_drag is not None:
+            self._shape_drag = None
+            n = len(self.selected_cells())
+            self.hoverInfo.emit(f'{n} cell(s) selected — the arrow keys move them '
+                                '(Move menu: rows, columns, wrap, what fills the gap)'
+                                if n else '')
+            return
         if self._sel_drag is not None:
             self._sel_drag = None
             if self.sel_rect:
@@ -1791,17 +1860,162 @@ class RoomCanvas(QGraphicsView):
 
     def _set_sel(self, a, b):
         self.sel_rect = (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
+        self.sel_cells = None
         self.viewport().update()
+
+    @staticmethod
+    def _rect_of(cells):
+        """(c0, r0, c1, r1) when `cells` fill exactly that rectangle, else None."""
+        if not cells:
+            return None
+        xs = [c[0] for c in cells]
+        ys = [c[1] for c in cells]
+        r = (min(xs), min(ys), max(xs), max(ys))
+        if len(cells) == (r[2] - r[0] + 1) * (r[3] - r[1] + 1):
+            return r
+        return None
+
+    def _set_cells(self, cells):
+        """Select exactly these cells: a rectangle stays a rectangle (the Animate tab,
+        + Door … read it), anything else is a free shape."""
+        cells = set(cells)
+        rect = self._rect_of(cells)
+        if not cells:
+            self.sel_rect = self.sel_cells = None
+        elif rect is not None:
+            self.sel_rect, self.sel_cells = rect, None
+        else:
+            self.sel_rect, self.sel_cells = None, cells
+        if self.selected_cell not in cells:
+            self.selected_cell = min(cells, key=lambda c: (c[1], c[0])) if cells else None
+        self.viewport().update()
+
+    def selected_cells(self):
+        """Every selected cell (free shape, rectangle or the single selected cell)."""
+        if self.sel_cells:
+            return set(self.sel_cells)
+        if self.sel_rect:
+            c0, r0, c1, r1 = self.sel_rect
+            return {(x, y) for y in range(r0, r1 + 1) for x in range(c0, c1 + 1)}
+        if self.selected_cell and self.selected_marker is None:
+            return {tuple(self.selected_cell)}
+        return set()
+
+    def select_rows(self):
+        """The whole rows the selection touches (the hovered row when nothing is selected)."""
+        cells = self.selected_cells() or ({self._hover} if self._hover else set())
+        if cells:
+            self.selected_marker = None
+            self._set_cells(CS.row_cells({y for _x, y in cells}, CELLS_W))
+        return len(cells)
+
+    def select_columns(self):
+        cells = self.selected_cells() or ({self._hover} if self._hover else set())
+        if cells:
+            self.selected_marker = None
+            self._set_cells(CS.column_cells({x for x, _y in cells}, CELLS_H))
+        return len(cells)
+
+    def select_all_cells(self):
+        self.selected_marker = None
+        self._set_cells(CS.row_cells(range(CELLS_H), CELLS_W))
+
+    def clear_cell_selection(self):
+        self.sel_rect = self.sel_cells = None
+        self.selected_cell = None
+        self.viewport().update()
+        self.cellSelected.emit(None)
+
+    def move_selection(self, dx, dy):
+        """Move the selected cells one step (dx, dy) as ONE undo step — tiles and
+        palettes; the selection follows. Returns True when something moved; a refusal
+        (an edge without wrap, no brush for the gap…) is said on the status line."""
+        if self.tiles is None:
+            return False
+        if self.is_vanilla() or self.lid is None:
+            self.editRequested.emit()
+            return False
+        cells = self.selected_cells()
+        if not cells:
+            self.hoverInfo.emit('Select cells first: drag a rectangle, ⌘/Ctrl+click any '
+                                'shape, or Move → Select the row / column.')
+            return False
+        if self.move_gap == 'brush' and not self.brush:
+            self.hoverInfo.emit('"Fill the gap with the brush" needs a brush — pick a '
+                                'metatile first (or let the pushed-aside tiles fill the gap).')
+            return False
+        try:
+            plan, moved = CS.plan_shift(cells, dx, dy, CELLS_W, CELLS_H,
+                                        wrap=self.move_wrap, gap=self.move_gap)
+        except ValueError as ex:
+            self.hoverInfo.emit(f"Can't move: {ex}")
+            return False
+        src = {c: self.cell_metatile(*c) for c in set(plan.values()) if c is not None}
+        tch, ach = [], []
+        for (cx, cy), s_ in plan.items():
+            mt = self.brush if s_ is None else src[s_]
+            pals = metatile_pals(mt)
+            for j, (dr, dc) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
+                r, c = cy * 2 + dr, cx * 2 + dc
+                if self.tiles[r][c] != mt['tiles'][j]:
+                    tch.append((r, c, mt['tiles'][j]))
+                if pals is not None and self.attr is not None and self.attr[r][c] != pals[j]:
+                    ach.append((r, c, pals[j]))
+        word = {(-1, 0): 'left', (1, 0): 'right', (0, -1): 'up', (0, 1): 'down'}.get(
+            (dx, dy), f'by ({dx},{dy})')
+        label = f'Move {len(cells)} cell(s) {word}'
+        if tch or ach:
+            from editor2.app.rooms import commands as C
+            if ach and not self.attr_lid:
+                # the palettes shown are not a project grid yet (a copy of a game room's
+                # screen): make them one in the same undo step, as a snapshot
+                room_id, key, st, lid = self.room['id'], self.key, self.state_idx, self.lid
+
+                def op(doc, tch=tch, ach=ach):
+                    room = doc.room(room_id)
+                    aid = doc.writable_attr_id(room, key, st)
+                    if tch:
+                        doc.set_cells(lid, 'tiles', tch)
+                    doc.set_cells(aid, 'attr', ach)
+                cmd = C.SnapshotCommand(self.s, label, op)
+                self.s.undo.push(cmd)
+                if cmd.error is not None:
+                    self.hoverInfo.emit(f"Can't move: {cmd.error}")
+                    return False
+            else:
+                self.s.undo.beginMacro(label)
+                if tch:
+                    self.s.undo.push(C.PaintCells(self.s, self.lid, 'tiles', tch, label))
+                if ach:
+                    self.s.undo.push(C.PaintCells(self.s, self.attr_lid, 'attr', ach, label))
+                self.s.undo.endMacro()
+        # the selection travels with the cells
+        if self.selected_cell is not None:
+            x, y = self.selected_cell[0] + dx, self.selected_cell[1] + dy
+            self.selected_cell = (x % CELLS_W, y % CELLS_H)
+        if self.sel_rect or self.sel_cells:
+            self._set_cells(moved)
+        self.viewport().update()
+        self.cellSelected.emit(self.selected_cell)
+        gap = ('the brush filled the gap' if self.move_gap == 'brush'
+               else 'the tiles pushed aside filled the gap')
+        self.hoverInfo.emit(f'{label} — {gap}' if (tch or ach) else
+                            f'{label} — the cells look the same, nothing changed')
+        return True
 
     def set_selection(self, rect):
         """S102: select cells (c0, r0, c1, r1) from code (the Animate tab)."""
         self.sel_rect = tuple(rect) if rect else None
+        self.sel_cells = None
         self.selected_marker = None
         self.selected_cell = tuple(rect[:2]) if rect else None
         self.viewport().update()
 
     def selection(self):
-        """The selected cells as (c0, r0, c1, r1), or None."""
+        """The selected cells as (c0, r0, c1, r1), or None (also for a free shape
+        that is not a rectangle — selected_cells() has every cell)."""
+        if self.sel_cells:
+            return None
         if self.sel_rect:
             return self.sel_rect
         if self.selected_cell and self.selected_marker is None:
@@ -1864,6 +2078,22 @@ class RoomCanvas(QGraphicsView):
                 return
             if ev.matches(QKeySequence.Paste):
                 self.objectPasteRequested.emit(self._hover or self.selected_cell)
+                return
+        if self.tool == 'select' and self.tiles is not None:
+            from PySide6.QtGui import QKeySequence
+            step = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0),
+                    Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1)}.get(k)
+            if step and self.selected_marker is None and self.selected_cells() and not (
+                    ev.modifiers() & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)):
+                self.move_selection(*step)
+                return
+            if ev.matches(QKeySequence.SelectAll):
+                self.select_all_cells()
+                self.hoverInfo.emit('The whole screen is selected — the arrow keys move it '
+                                    '(turn on Move → Wrap round to move it past an edge).')
+                return
+            if k == Qt.Key_Escape and (self.sel_rect or self.sel_cells):
+                self.clear_cell_selection()
                 return
         if k == Qt.Key_Space:
             self._space = True

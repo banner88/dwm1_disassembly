@@ -3612,6 +3612,11 @@ A metatile is 4 sheet INDICES + a palette slot, so it only means the same thing 
 **Finding**: every DWM2 8×8 tile uses black plus up to three colours (the rips are exact GBC colours ×8); the DWM1 engine forces colour 1 = cream `$6BFF` and colour 3 = black in every BG palette (KL S7/S39), and a room has four BG palettes. The importer folds the colour nearest cream onto colour 1 and fits ≤4 palettes; water/sky/gold suffer when a map needs more. Same-graphic-different-palette tiles share one sheet slot (the DWM1 idiom), which is what makes a whole town fit in 128 slots (Pei: 87).
 **Rule**: before building an art importer, measure the source's colour structure per tile against the target engine's palette rules — the limit is colours per palette, not tile count.
 
+### DWM2 maps are 10×9-cell screens; a DWM1 screen is 10×8 (S178)
+**Symptom** (user S178): "why does importing DWM2 pngs offset into half a room? Why is everything shifted?" — a stamped DWM2 town or dungeon drifts further up each screen down.
+**Root cause** (measured on the user's 37 rip PNGs with `png_import`'s own panel detection; not measured in the game): every DWM2 map panel is a multiple of 160×144 — DWM2 composes its maps from whole GB-screen-sized screens of 10×9 cells. DWM1's room screen is 20×16 tiles = 10×8 cells (`SCREEN_H`; the field's LYC-127 line, DOC_AUDIT `LCDCStateTable`). The Import art tab's *spill* (`import_tab._import`) starts a new DWM1 screen every 8 rows, so DWM2 screen *n* lands *n* rows above its own edge (4 screens down = half a DWM1 screen), and anything past row 31 falls off the 4×4 grid (Border Mine: 36 rows). The widths agree (10 cells), and the 16-px grid phase is right (the panel's corner in 156 of 157 large panels). Side note: `png_import.best_offset` scores distinct 8×8 tiles, which is the same at every 8-px shift — it can never detect a half-cell grid; distinct 16×16 cells can.
+**Rule**: when moving art between two games on the same hardware, compare the games' SCREEN units, not the LCD — the same 160×144 display can hold 9 map rows in one game and 8 in the other.
+
 
 ## S97 — room state rules, NPC behaviours, and "who reads it first"
 

@@ -117,6 +117,7 @@ class RoomsTab(QWidget):
     gatesRequested = Signal(str)            # S100: room id -> the Gates tab
     hintsRequested = Signal()               # S158: the Breeding tab's Hints page
     HELP = ('V select · D / X add a door / examine spot on the selected cell · double-click to edit · B paint · I / right-click eyedrop · W walkability · '
+            'arrows move the selected cells (⌘/Ctrl+click: any shape) · '
             'S still tile · hold H clean view · Esc select · ⌘/Ctrl+wheel or + − zoom · space-drag pan · , . state · 0-9 screen · ⌘Z undo')
 
     def __init__(self, session, parent=None):
@@ -368,6 +369,7 @@ class RoomsTab(QWidget):
             self.addAction(a)               # the keys work without opening the menu
         self.more_btn.setMenu(mm)
         self.tools.addWidget(self.more_btn)
+        self.tools.addWidget(self._build_move_button())
         self.tool_actions['select'].setChecked(True)
         for seq, fn in ((',', lambda: self.select_state(self.state_idx - 1)),
                         ('.', lambda: self.select_state(self.state_idx + 1)),
@@ -2450,6 +2452,71 @@ class RoomsTab(QWidget):
     def _set_tool(self, name):
         self.canvas.set_tool(name)
         self.canvas.setFocus()
+
+    def _build_move_button(self):
+        """Moving a group of cells (canvas.move_selection, core/cell_shift.py): the
+        arrow keys do it on the canvas; this menu has the same moves, the row / column /
+        screen selections and the two options."""
+        self.move_btn = QToolButton()
+        self.move_btn.setText('Move')
+        self.move_btn.setStyleSheet('QToolButton::menu-indicator { image: none; }')
+        self.move_btn.setPopupMode(QToolButton.InstantPopup)
+        self.move_btn.setToolTip(
+            'Move the selected cells one cell at a time (the arrow keys on the room do the '
+            'same). Select a rectangle by dragging, any shape with ⌘/Ctrl+click or drag, '
+            'or whole rows / columns from this menu.')
+        m = QMenu(self.move_btn)
+        m.setToolTipsVisible(True)
+
+        def run(fn):
+            def go(*_a):
+                if self.canvas.tool != 'select':
+                    self._set_tool('select')
+                fn()
+                self.canvas.setFocus()
+            return go
+        for text, d in (('Move left   ←', (-1, 0)), ('Move right   →', (1, 0)),
+                        ('Move up   ↑', (0, -1)), ('Move down   ↓', (0, 1))):
+            m.addAction(text, run(lambda d=d: self.canvas.move_selection(*d)))
+        m.addSeparator()
+        a = m.addAction('Select the whole row(s)',
+                        run(lambda: self.canvas.select_rows()))
+        a.setToolTip('Every row the selection touches (or the row under the mouse)')
+        a = m.addAction('Select the whole column(s)',
+                        run(lambda: self.canvas.select_columns()))
+        a.setToolTip('Every column the selection touches (or the column under the mouse)')
+        m.addAction('Select the whole screen   ⌘/Ctrl+A',
+                    run(lambda: self.canvas.select_all_cells()))
+        m.addAction('Select nothing   Esc', run(lambda: self.canvas.clear_cell_selection()))
+        m.addSeparator()
+        self.act_move_wrap = m.addAction('Wrap round at the screen edge')
+        self.act_move_wrap.setCheckable(True)
+        self.act_move_wrap.setToolTip(
+            'On: a cell pushed past an edge comes back on the opposite edge (a whole row '
+            'moved left rotates). Off: a move that would push a cell off the screen is '
+            'refused.')
+        self.act_move_wrap.toggled.connect(lambda on: setattr(self.canvas, 'move_wrap', on))
+        grp = QActionGroup(m)
+        for gap, text, tip in (
+                ('swap', 'Gap: the tiles pushed aside fill it',
+                 'Nothing is lost: the cells the selection moves onto slide into the space '
+                 'it leaves, so moving back undoes the move.'),
+                ('brush', 'Gap: fill it with the brush',
+                 'The space the selection leaves is painted with the current brush; the '
+                 'cells it moves onto are overwritten.')):
+            a = m.addAction(text)
+            a.setCheckable(True)
+            a.setChecked(gap == 'swap')
+            a.setToolTip(tip)
+            a.triggered.connect(lambda _c, g=gap: setattr(self.canvas, 'move_gap', g))
+            grp.addAction(a)
+        m.addSeparator()
+        a = m.addAction('Any shape: ⌘/Ctrl+click or drag adds / removes cells')
+        a.setEnabled(False)
+        a = m.addAction('Doors, NPCs and other objects stay where they are')
+        a.setEnabled(False)
+        self.move_btn.setMenu(m)
+        return self.move_btn
 
     def _tool_changed(self, name):
         self.tool_actions[name].setChecked(True)
